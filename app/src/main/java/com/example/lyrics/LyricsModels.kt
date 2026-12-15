@@ -65,6 +65,7 @@ data class DetectedNotificationSource(
   val appLabel: String,
   val rawTitle: String,
   val rawArtist: String,
+  val rawSubText: String = "",
   val title: String,
   val artist: String,
   val album: String,

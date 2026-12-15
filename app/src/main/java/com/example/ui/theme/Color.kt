@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 // Stage Obsidian Dark Palette
 val ObsidianBg = Color(0xFF0B0E14)
 val CarbonSurface = Color(0xFF131821)
+val CarbonContainerHigh = Color(0xFF161D2A)
 val CarbonElevated = Color(0xFF1A2230)
 val CarbonBorder = Color(0xFF283244)
 

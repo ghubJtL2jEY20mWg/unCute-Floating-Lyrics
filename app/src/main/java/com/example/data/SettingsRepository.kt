@@ -10,11 +10,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.lyrics.ExtractionConfig
 import com.example.lyrics.ExtractionMode
 import com.example.lyrics.FieldOrder
 import com.example.lyrics.LyricsProvider
-import com.example.lyrics.MetadataExtractionConfig
-import com.example.lyrics.MetadataSourceField
+import com.example.lyrics.MetadataField
+import com.example.lyrics.SavedExtractionRule
 import com.example.lyrics.SplitMethod
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -51,12 +52,15 @@ class SettingsRepository(private val context: Context) {
     val EXT_SOURCE_FIELD = stringPreferencesKey("ext_source_field")
     val EXT_SPLIT_METHOD = stringPreferencesKey("ext_split_method")
     val EXT_CUSTOM_DELIMITER = stringPreferencesKey("ext_custom_delimiter")
-    val EXT_SPLIT_REGEX = stringPreferencesKey("ext_split_regex")
+    val EXT_REGEX_PATTERN = stringPreferencesKey("ext_split_regex")
     val EXT_FIELD_ORDER = stringPreferencesKey("ext_field_order")
-    val EXT_ARTIST_SOURCE = stringPreferencesKey("ext_artist_source")
-    val EXT_TITLE_SOURCE = stringPreferencesKey("ext_title_source")
+    val EXT_ARTIST_FIELD = stringPreferencesKey("ext_artist_source")
+    val EXT_TITLE_FIELD = stringPreferencesKey("ext_title_source")
     val EXT_ARTIST_REGEX = stringPreferencesKey("ext_artist_regex")
     val EXT_TITLE_REGEX = stringPreferencesKey("ext_title_regex")
+    val EXT_STRIP_NOW_PLAYING = booleanPreferencesKey("ext_strip_now_playing")
+    val EXT_STRIP_BRACKETED_TAGS = booleanPreferencesKey("ext_strip_bracketed_tags")
+    val EXT_SAVED_RULES = stringPreferencesKey("ext_saved_rules_json")
   }
 
   val settingsFlow: Flow<OverlaySettings> = context.overlaySettingsDataStore.data.map { prefs ->
@@ -80,18 +84,22 @@ class SettingsRepository(private val context: Context) {
     }
 
     val extDefaults = defaults.extraction
-    val extraction = MetadataExtractionConfig(
+    val extraction = ExtractionConfig(
       mode = ExtractionMode.fromKey(prefs[Keys.EXT_MODE] ?: extDefaults.mode.key),
-      sourceField = MetadataSourceField.fromKey(prefs[Keys.EXT_SOURCE_FIELD] ?: extDefaults.sourceField.key),
+      sourceField = MetadataField.fromKey(prefs[Keys.EXT_SOURCE_FIELD] ?: extDefaults.sourceField.key),
       splitMethod = SplitMethod.fromKey(prefs[Keys.EXT_SPLIT_METHOD] ?: extDefaults.splitMethod.key),
       customDelimiter = prefs[Keys.EXT_CUSTOM_DELIMITER] ?: extDefaults.customDelimiter,
-      splitRegex = prefs[Keys.EXT_SPLIT_REGEX] ?: extDefaults.splitRegex,
+      regexPattern = prefs[Keys.EXT_REGEX_PATTERN] ?: extDefaults.regexPattern,
       fieldOrder = FieldOrder.fromKey(prefs[Keys.EXT_FIELD_ORDER] ?: extDefaults.fieldOrder.key),
-      artistSourceField = MetadataSourceField.fromKey(prefs[Keys.EXT_ARTIST_SOURCE] ?: extDefaults.artistSourceField.key),
-      titleSourceField = MetadataSourceField.fromKey(prefs[Keys.EXT_TITLE_SOURCE] ?: extDefaults.titleSourceField.key),
+      artistField = MetadataField.fromKey(prefs[Keys.EXT_ARTIST_FIELD] ?: extDefaults.artistField.key),
       artistRegex = prefs[Keys.EXT_ARTIST_REGEX] ?: extDefaults.artistRegex,
-      titleRegex = prefs[Keys.EXT_TITLE_REGEX] ?: extDefaults.titleRegex
+      titleField = MetadataField.fromKey(prefs[Keys.EXT_TITLE_FIELD] ?: extDefaults.titleField.key),
+      titleRegex = prefs[Keys.EXT_TITLE_REGEX] ?: extDefaults.titleRegex,
+      stripNowPlayingPrefix = prefs[Keys.EXT_STRIP_NOW_PLAYING] ?: extDefaults.stripNowPlayingPrefix,
+      stripBracketedTags = prefs[Keys.EXT_STRIP_BRACKETED_TAGS] ?: extDefaults.stripBracketedTags
     )
+
+    val savedRules = SavedExtractionRule.listFromJsonString(prefs[Keys.EXT_SAVED_RULES])
 
     OverlaySettings(
       opacityPercent = (prefs[Keys.OPACITY_PERCENT] ?: defaults.opacityPercent)
@@ -122,7 +130,8 @@ class SettingsRepository(private val context: Context) {
       timelineOffsetMs = (prefs[Keys.TIMELINE_OFFSET_MS] ?: defaults.timelineOffsetMs)
         .coerceIn(OverlaySettings.MIN_OFFSET_MS, OverlaySettings.MAX_OFFSET_MS),
       syncGlobalOffsetWithLines = prefs[Keys.SYNC_GLOBAL_OFFSET_WITH_LINES] ?: defaults.syncGlobalOffsetWithLines,
-      extraction = extraction
+      extraction = extraction,
+      savedRules = savedRules
     )
   }
 
@@ -234,18 +243,26 @@ class SettingsRepository(private val context: Context) {
     }
   }
 
-  suspend fun updateExtractionConfig(config: MetadataExtractionConfig) {
+  suspend fun updateExtractionConfig(config: ExtractionConfig) {
     context.overlaySettingsDataStore.edit {
       it[Keys.EXT_MODE] = config.mode.key
       it[Keys.EXT_SOURCE_FIELD] = config.sourceField.key
       it[Keys.EXT_SPLIT_METHOD] = config.splitMethod.key
       it[Keys.EXT_CUSTOM_DELIMITER] = config.customDelimiter
-      it[Keys.EXT_SPLIT_REGEX] = config.splitRegex
+      it[Keys.EXT_REGEX_PATTERN] = config.regexPattern
       it[Keys.EXT_FIELD_ORDER] = config.fieldOrder.key
-      it[Keys.EXT_ARTIST_SOURCE] = config.artistSourceField.key
-      it[Keys.EXT_TITLE_SOURCE] = config.titleSourceField.key
+      it[Keys.EXT_ARTIST_FIELD] = config.artistField.key
+      it[Keys.EXT_TITLE_FIELD] = config.titleField.key
       it[Keys.EXT_ARTIST_REGEX] = config.artistRegex
       it[Keys.EXT_TITLE_REGEX] = config.titleRegex
+      it[Keys.EXT_STRIP_NOW_PLAYING] = config.stripNowPlayingPrefix
+      it[Keys.EXT_STRIP_BRACKETED_TAGS] = config.stripBracketedTags
+    }
+  }
+
+  suspend fun updateSavedRules(rules: List<SavedExtractionRule>) {
+    context.overlaySettingsDataStore.edit {
+      it[Keys.EXT_SAVED_RULES] = SavedExtractionRule.listToJsonString(rules)
     }
   }
 
@@ -275,12 +292,15 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.EXT_SOURCE_FIELD] = settings.extraction.sourceField.key
       prefs[Keys.EXT_SPLIT_METHOD] = settings.extraction.splitMethod.key
       prefs[Keys.EXT_CUSTOM_DELIMITER] = settings.extraction.customDelimiter
-      prefs[Keys.EXT_SPLIT_REGEX] = settings.extraction.splitRegex
+      prefs[Keys.EXT_REGEX_PATTERN] = settings.extraction.regexPattern
       prefs[Keys.EXT_FIELD_ORDER] = settings.extraction.fieldOrder.key
-      prefs[Keys.EXT_ARTIST_SOURCE] = settings.extraction.artistSourceField.key
-      prefs[Keys.EXT_TITLE_SOURCE] = settings.extraction.titleSourceField.key
+      prefs[Keys.EXT_ARTIST_FIELD] = settings.extraction.artistField.key
+      prefs[Keys.EXT_TITLE_FIELD] = settings.extraction.titleField.key
       prefs[Keys.EXT_ARTIST_REGEX] = settings.extraction.artistRegex
       prefs[Keys.EXT_TITLE_REGEX] = settings.extraction.titleRegex
+      prefs[Keys.EXT_STRIP_NOW_PLAYING] = settings.extraction.stripNowPlayingPrefix
+      prefs[Keys.EXT_STRIP_BRACKETED_TAGS] = settings.extraction.stripBracketedTags
+      prefs[Keys.EXT_SAVED_RULES] = SavedExtractionRule.listToJsonString(settings.savedRules)
     }
   }
 }

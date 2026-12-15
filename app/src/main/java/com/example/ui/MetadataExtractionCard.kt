@@ -1,63 +1,97 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.lyrics.ExtractionConfig
 import com.example.lyrics.ExtractionMode
 import com.example.lyrics.FieldOrder
-import com.example.lyrics.MetadataExtractionConfig
 import com.example.lyrics.MetadataExtractor
-import com.example.lyrics.MetadataSourceField
+import com.example.lyrics.MetadataField
+import com.example.lyrics.RawMetadataBundle
+import com.example.lyrics.SavedExtractionRule
 import com.example.lyrics.SplitMethod
+import com.example.ui.theme.RobotoFontFamily
 
 @Composable
 fun MetadataExtractionCard(
-  config: MetadataExtractionConfig,
-  rawTitle: String,
-  rawArtist: String,
-  onConfigChanged: (MetadataExtractionConfig) -> Unit,
+  rawBundle: RawMetadataBundle,
+  config: ExtractionConfig,
+  savedRules: List<SavedExtractionRule>,
+  overlayRunning: Boolean,
+  onConfigChanged: (ExtractionConfig) -> Unit,
+  onSaveRule: (name: String, sourceFilter: String, config: ExtractionConfig) -> Unit,
+  onApplyRule: (SavedExtractionRule) -> Unit,
+  onDeleteRule: (String) -> Unit,
+  onToggleStartStop: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val hasLiveRaw = rawTitle.isNotBlank() || rawArtist.isNotBlank()
-  val previewTitle = if (hasLiveRaw) rawTitle else "Radio Station FM"
-  val previewArtist = if (hasLiveRaw) rawArtist else "Queen - Bohemian Rhapsody"
-
-  val previewResult = remember(config, previewTitle, previewArtist) {
-    MetadataExtractor.extract(previewTitle, previewArtist, config)
+  val extractionResult = remember(rawBundle, config) {
+    MetadataExtractor.extract(rawBundle, config)
   }
 
-  val statusBadge = when (config.mode) {
-    ExtractionMode.DEFAULT -> "Default"
-    ExtractionMode.EASY_SPLIT -> when (config.splitMethod) {
-      SplitMethod.AUTO -> "Split: ${previewResult.detectedDelimiter ?: "Auto"}"
-      SplitMethod.CUSTOM -> "Split: ${config.customDelimiter.trim().ifEmpty { "-" }}"
-      SplitMethod.REGEX -> "Regex Split"
-    }
+  var showSaveRuleDialog by remember { mutableStateOf(false) }
+
+  val titleRole = MetadataExtractor.activeRoleForField(MetadataField.TITLE, config)
+  val textRole = MetadataExtractor.activeRoleForField(MetadataField.TEXT, config)
+
+  val headerBadgeText: String? = when (config.mode) {
+    ExtractionMode.OFF -> "Off"
+    ExtractionMode.EASY_SPLIT -> extractionResult.matchedDelimiter?.let { "Split: $it" }
     ExtractionMode.FIELD_REGEX -> "Field + Regex"
   }
 
@@ -65,411 +99,867 @@ fun MetadataExtractionCard(
     modifier = modifier
       .fillMaxWidth()
       .testTag("metadata_extraction_card"),
-    shape = RoundedCornerShape(14.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    shape = RoundedCornerShape(22.dp),
+    colors = CardDefaults.cardColors(
+      containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    )
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-      // Header + status pill
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        Text(
-          text = "Artist & Title Extraction",
-          style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSurface
-        )
-        Surface(
-          color = if (config.mode == ExtractionMode.DEFAULT) {
-            MaterialTheme.colorScheme.surfaceVariant
-          } else {
-            MaterialTheme.colorScheme.primaryContainer
-          },
-          shape = RoundedCornerShape(6.dp)
-        ) {
-          Text(
-            text = statusBadge,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (config.mode == ExtractionMode.DEFAULT) {
-              MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-              MaterialTheme.colorScheme.primary
-            },
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-          )
-        }
-      }
-
-      // Simple Templates row (1-tap radio presets)
-      Row(
+      // --- SECTION A: 4-ROW READ-ONLY METADATA TABLE ---
+      Surface(
         modifier = Modifier
           .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+          .testTag("metadata_preview_table"),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
       ) {
-        TemplateChip(
-          label = "Standard",
-          selected = config.mode == ExtractionMode.DEFAULT,
-          onClick = { onConfigChanged(config.copy(mode = ExtractionMode.DEFAULT)) },
-          testTag = "extract_template_default"
-        )
-        TemplateChip(
-          label = "Artist - Song (in Artist)",
-          selected = config.mode == ExtractionMode.EASY_SPLIT &&
-            config.sourceField == MetadataSourceField.ARTIST &&
-            config.splitMethod == SplitMethod.AUTO &&
-            config.fieldOrder == FieldOrder.ARTIST_TITLE,
-          onClick = {
-            onConfigChanged(
-              config.copy(
-                mode = ExtractionMode.EASY_SPLIT,
-                sourceField = MetadataSourceField.ARTIST,
-                splitMethod = SplitMethod.AUTO,
-                fieldOrder = FieldOrder.ARTIST_TITLE
-              )
-            )
-          },
-          testTag = "extract_template_radio_artist_song"
-        )
-        TemplateChip(
-          label = "Song - Artist (in Artist)",
-          selected = config.mode == ExtractionMode.EASY_SPLIT &&
-            config.sourceField == MetadataSourceField.ARTIST &&
-            config.splitMethod == SplitMethod.AUTO &&
-            config.fieldOrder == FieldOrder.TITLE_ARTIST,
-          onClick = {
-            onConfigChanged(
-              config.copy(
-                mode = ExtractionMode.EASY_SPLIT,
-                sourceField = MetadataSourceField.ARTIST,
-                splitMethod = SplitMethod.AUTO,
-                fieldOrder = FieldOrder.TITLE_ARTIST
-              )
-            )
-          },
-          testTag = "extract_template_radio_song_artist"
-        )
-        TemplateChip(
-          label = "Artist - Song (in Title)",
-          selected = config.mode == ExtractionMode.EASY_SPLIT &&
-            config.sourceField == MetadataSourceField.TITLE &&
-            config.splitMethod == SplitMethod.AUTO &&
-            config.fieldOrder == FieldOrder.ARTIST_TITLE,
-          onClick = {
-            onConfigChanged(
-              config.copy(
-                mode = ExtractionMode.EASY_SPLIT,
-                sourceField = MetadataSourceField.TITLE,
-                splitMethod = SplitMethod.AUTO,
-                fieldOrder = FieldOrder.ARTIST_TITLE
-              )
-            )
-          },
-          testTag = "extract_template_title_split"
-        )
-        TemplateChip(
-          label = "Swap A ↔ T",
-          selected = config.mode == ExtractionMode.FIELD_REGEX &&
-            config.artistSourceField == MetadataSourceField.TITLE &&
-            config.titleSourceField == MetadataSourceField.ARTIST &&
-            config.artistRegex.isBlank() && config.titleRegex.isBlank(),
-          onClick = {
-            onConfigChanged(
-              config.copy(
-                mode = ExtractionMode.FIELD_REGEX,
-                artistSourceField = MetadataSourceField.TITLE,
-                titleSourceField = MetadataSourceField.ARTIST,
-                artistRegex = "",
-                titleRegex = ""
-              )
-            )
-          },
-          testTag = "extract_template_swap"
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+          MetadataTableRow(
+            label = "Clean Title",
+            value = extractionResult.cleanTitle,
+            activeRoleLabel = null
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          MetadataTableRow(
+            label = "Clean Artist",
+            value = extractionResult.cleanArtist,
+            activeRoleLabel = null
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+          MetadataTableRow(
+            label = "Raw Title",
+            value = rawBundle.rawTitle,
+            activeRoleLabel = titleRole
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          MetadataTableRow(
+            label = "Raw Artist",
+            value = rawBundle.rawText,
+            activeRoleLabel = textRole
+          )
+        }
       }
 
-      // Extraction Mode selector
-      SectionMiniLabel("Extraction Mode")
+      // --- SECTION B: COMPACT ACTION BUTTON ROW ---
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        ExtractionMode.entries.forEach { mode ->
-          ExtractOptionPill(
-            label = mode.label,
-            selected = config.mode == mode,
-            onClick = { onConfigChanged(config.copy(mode = mode)) },
+        OutlinedButton(
+          onClick = { showSaveRuleDialog = true },
+          modifier = Modifier
+            .weight(1f)
+            .height(38.dp)
+            .testTag("save_extraction_rule_button"),
+          shape = RoundedCornerShape(10.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+          Icon(
+            painter = painterResource(R.drawable.ic_bookmark_add),
+            contentDescription = "Save Rule",
+            modifier = Modifier.size(16.dp)
+          )
+          Spacer(modifier = Modifier.width(5.dp))
+          Text(
+            text = "Save Rule",
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+
+        if (overlayRunning) {
+          FilledTonalButton(
+            onClick = onToggleStartStop,
             modifier = Modifier
               .weight(1f)
-              .testTag("extract_mode_${mode.key}")
-          )
+              .height(38.dp)
+              .testTag("extraction_panel_start_stop_button"),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+              containerColor = MaterialTheme.colorScheme.errorContainer,
+              contentColor = MaterialTheme.colorScheme.onErrorContainer
+            )
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.ic_stop),
+              contentDescription = "Stop",
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+              text = "Stop",
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        } else {
+          Button(
+            onClick = onToggleStartStop,
+            modifier = Modifier
+              .weight(1f)
+              .height(38.dp)
+              .testTag("extraction_panel_start_stop_button"),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+          ) {
+            Icon(
+              painter = painterResource(R.drawable.ic_play),
+              contentDescription = "Start",
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+              text = "Start",
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
         }
       }
 
-      when (config.mode) {
-        ExtractionMode.DEFAULT -> Unit
+      // --- HORIZONTAL DIVIDER ---
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-        ExtractionMode.EASY_SPLIT -> {
-          SectionMiniLabel("Source Field")
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            MetadataSourceField.entries.forEach { field ->
-              ExtractOptionPill(
-                label = field.label,
-                selected = config.sourceField == field,
-                onClick = { onConfigChanged(config.copy(sourceField = field)) },
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("extract_source_${field.key}")
-              )
-            }
-          }
-
-          SectionMiniLabel("Split Method")
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            SplitMethod.entries.forEach { method ->
-              ExtractOptionPill(
-                label = method.label,
-                selected = config.splitMethod == method,
-                onClick = { onConfigChanged(config.copy(splitMethod = method)) },
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("extract_split_${method.key}")
-              )
-            }
-          }
-
-          if (config.splitMethod == SplitMethod.CUSTOM) {
-            OutlinedTextField(
-              value = config.customDelimiter,
-              onValueChange = { onConfigChanged(config.copy(customDelimiter = it)) },
-              label = { Text("Delimiter (e.g. - or |)", style = MaterialTheme.typography.labelSmall) },
-              singleLine = true,
-              textStyle = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("extract_custom_delim_input"),
-              shape = RoundedCornerShape(8.dp)
+      // --- SECTION C: EXTRACTION CONTROLS ---
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        // 1. Section Header
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              painter = painterResource(R.drawable.ic_tune),
+              contentDescription = "Extraction Controls",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp)
             )
-          } else if (config.splitMethod == SplitMethod.REGEX) {
-            OutlinedTextField(
-              value = config.splitRegex,
-              onValueChange = { onConfigChanged(config.copy(splitRegex = it)) },
-              label = { Text("Regex (2 capture groups or split)", style = MaterialTheme.typography.labelSmall) },
-              singleLine = true,
-              textStyle = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("extract_split_regex_input"),
-              shape = RoundedCornerShape(8.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "EXTRACTION CONTROLS",
+              style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp
+              ),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
             )
           }
 
-          SectionMiniLabel("Field Order")
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            FieldOrder.entries.forEach { order ->
-              ExtractOptionPill(
-                label = order.label,
-                selected = config.fieldOrder == order,
-                onClick = { onConfigChanged(config.copy(fieldOrder = order)) },
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("extract_order_${order.key}")
+          if (headerBadgeText != null) {
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+              Text(
+                text = headerBadgeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
               )
             }
           }
         }
 
-        ExtractionMode.FIELD_REGEX -> {
-          SectionMiniLabel("Artist Source & Optional Regex (Group 1)")
+        // 2. Extraction Mode (always visible)
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+          Text(
+            text = "Extraction Mode",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
-            MetadataSourceField.entries.forEach { field ->
-              ExtractOptionPill(
-                label = field.label,
-                selected = config.artistSourceField == field,
-                onClick = { onConfigChanged(config.copy(artistSourceField = field)) },
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("extract_artist_src_${field.key}")
-              )
-            }
+            CompactFilterChip(
+              label = ExtractionMode.OFF.displayLabel,
+              selected = config.mode == ExtractionMode.OFF,
+              onClick = { onConfigChanged(config.copy(mode = ExtractionMode.OFF)) },
+              modifier = Modifier
+                .weight(0.58f)
+                .testTag("extract_mode_off")
+            )
+            CompactFilterChip(
+              label = ExtractionMode.EASY_SPLIT.displayLabel,
+              selected = config.mode == ExtractionMode.EASY_SPLIT,
+              onClick = { onConfigChanged(config.copy(mode = ExtractionMode.EASY_SPLIT)) },
+              modifier = Modifier
+                .weight(1.0f)
+                .testTag("extract_mode_easy_split")
+            )
+            CompactFilterChip(
+              label = ExtractionMode.FIELD_REGEX.displayLabel,
+              selected = config.mode == ExtractionMode.FIELD_REGEX,
+              onClick = { onConfigChanged(config.copy(mode = ExtractionMode.FIELD_REGEX)) },
+              modifier = Modifier
+                .weight(1.48f)
+                .testTag("extract_mode_field_regex")
+            )
           }
-          OutlinedTextField(
-            value = config.artistRegex,
-            onValueChange = { onConfigChanged(config.copy(artistRegex = it)) },
-            placeholder = { Text("Optional regex, e.g. ^(.+?)\\s*-", style = MaterialTheme.typography.bodyMedium) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("extract_artist_regex_input"),
-            shape = RoundedCornerShape(8.dp)
-          )
+        }
 
-          SectionMiniLabel("Title Source & Optional Regex (Group 1)")
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            MetadataSourceField.entries.forEach { field ->
-              ExtractOptionPill(
-                label = field.label,
-                selected = config.titleSourceField == field,
-                onClick = { onConfigChanged(config.copy(titleSourceField = field)) },
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("extract_title_src_${field.key}")
+        // 3. Mode-Dependent Content
+        when (config.mode) {
+          ExtractionMode.OFF -> Unit
+
+          ExtractionMode.EASY_SPLIT -> {
+            // Source Field
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+              Text(
+                text = "Source Field",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                CompactFilterChip(
+                  label = "Title",
+                  selected = config.sourceField == MetadataField.TITLE,
+                  onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TITLE)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_source_title")
+                )
+                CompactFilterChip(
+                  label = "Artist",
+                  selected = config.sourceField == MetadataField.TEXT,
+                  onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TEXT)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_source_text")
+                )
+              }
+            }
+
+            // Split Method
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+              Text(
+                text = "Split Method",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                CompactFilterChip(
+                  label = SplitMethod.AUTO.displayLabel,
+                  selected = config.splitMethod == SplitMethod.AUTO,
+                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.AUTO)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_split_auto")
+                )
+                CompactFilterChip(
+                  label = SplitMethod.CUSTOM_DELIMITER.displayLabel,
+                  selected = config.splitMethod == SplitMethod.CUSTOM_DELIMITER,
+                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.CUSTOM_DELIMITER)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_split_custom_delimiter")
+                )
+                CompactFilterChip(
+                  label = SplitMethod.REGEX.displayLabel,
+                  selected = config.splitMethod == SplitMethod.REGEX,
+                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.REGEX)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_split_regex")
+                )
+              }
+            }
+
+            // Conditional input (AnimatedVisibility)
+            AnimatedVisibility(visible = config.splitMethod == SplitMethod.CUSTOM_DELIMITER) {
+              CompactTextField(
+                label = "Custom Delimiter",
+                value = config.customDelimiter,
+                onValueChange = { onConfigChanged(config.copy(customDelimiter = it)) },
+                placeholder = """e.g. " - ", " / ", " by """",
+                modifier = Modifier.testTag("extract_custom_delim_input")
               )
             }
+
+            AnimatedVisibility(visible = config.splitMethod == SplitMethod.REGEX) {
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                CompactTextField(
+                  label = "Regex with 2 Capture Groups",
+                  value = config.regexPattern,
+                  onValueChange = { onConfigChanged(config.copy(regexPattern = it)) },
+                  placeholder = """^(.+?)\s*[-–—|:/]\s*(.+)$""",
+                  isError = extractionResult.regexError != null,
+                  modifier = Modifier.testTag("extract_split_regex_input")
+                )
+                if (extractionResult.regexError != null) {
+                  Text(
+                    text = extractionResult.regexError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                  )
+                }
+              }
+            }
+
+            // Field Order
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+              Text(
+                text = "Field Order",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                CompactFilterChip(
+                  label = FieldOrder.ARTIST_TITLE.displayLabel,
+                  selected = config.fieldOrder == FieldOrder.ARTIST_TITLE,
+                  onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.ARTIST_TITLE)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_order_artist_title")
+                )
+                CompactFilterChip(
+                  label = FieldOrder.TITLE_ARTIST.displayLabel,
+                  selected = config.fieldOrder == FieldOrder.TITLE_ARTIST,
+                  onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.TITLE_ARTIST)) },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("extract_order_title_artist")
+                )
+              }
+            }
           }
-          OutlinedTextField(
-            value = config.titleRegex,
-            onValueChange = { onConfigChanged(config.copy(titleRegex = it)) },
-            placeholder = { Text("Optional regex, e.g. -\\s*(.+)$", style = MaterialTheme.typography.bodyMedium) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("extract_title_regex_input"),
-            shape = RoundedCornerShape(8.dp)
-          )
+
+          ExtractionMode.FIELD_REGEX -> {
+            // Artist Sub-Card
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Text(
+                  text = "Artist Source Field",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.secondary
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  CompactFilterChip(
+                    label = "Title",
+                    selected = config.artistField == MetadataField.TITLE,
+                    onClick = { onConfigChanged(config.copy(artistField = MetadataField.TITLE)) },
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("extract_artist_src_title")
+                  )
+                  CompactFilterChip(
+                    label = "Artist",
+                    selected = config.artistField == MetadataField.TEXT,
+                    onClick = { onConfigChanged(config.copy(artistField = MetadataField.TEXT)) },
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("extract_artist_src_text")
+                  )
+                }
+                CompactTextField(
+                  label = "Artist RegexExtract (optional)",
+                  value = config.artistRegex,
+                  onValueChange = { onConfigChanged(config.copy(artistRegex = it)) },
+                  placeholder = """^(.+?)\s*-\s*  (blank = full field)""",
+                  isError = extractionResult.artistRegexError != null,
+                  modifier = Modifier.testTag("extract_artist_regex_input")
+                )
+                if (extractionResult.artistRegexError != null) {
+                  Text(
+                    text = extractionResult.artistRegexError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                  )
+                }
+              }
+            }
+
+            // Title Sub-Card
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            ) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+              ) {
+                Text(
+                  text = "Title Source Field",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  CompactFilterChip(
+                    label = "Title",
+                    selected = config.titleField == MetadataField.TITLE,
+                    onClick = { onConfigChanged(config.copy(titleField = MetadataField.TITLE)) },
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("extract_title_src_title")
+                  )
+                  CompactFilterChip(
+                    label = "Artist",
+                    selected = config.titleField == MetadataField.TEXT,
+                    onClick = { onConfigChanged(config.copy(titleField = MetadataField.TEXT)) },
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("extract_title_src_text")
+                  )
+                }
+                CompactTextField(
+                  label = "Title RegexExtract (optional)",
+                  value = config.titleRegex,
+                  onValueChange = { onConfigChanged(config.copy(titleRegex = it)) },
+                  placeholder = """-\s*(.+)$  (blank = full field)""",
+                  isError = extractionResult.titleRegexError != null,
+                  modifier = Modifier.testTag("extract_title_regex_input")
+                )
+                if (extractionResult.titleRegexError != null) {
+                  Text(
+                    text = extractionResult.titleRegexError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        // 4. Cleanup Toggles (visible whenever mode != OFF)
+        if (config.mode != ExtractionMode.OFF) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+          ) {
+            ToggleSwitchRow(
+              title = "Strip \"Now Playing:\" prefixes",
+              checked = config.stripNowPlayingPrefix,
+              onCheckedChange = { onConfigChanged(config.copy(stripNowPlayingPrefix = it)) },
+              modifier = Modifier.testTag("toggle_strip_now_playing")
+            )
+            ToggleSwitchRow(
+              title = "Strip [LIVE] / [FM] / (Radio Edit) tags",
+              checked = config.stripBracketedTags,
+              onCheckedChange = { onConfigChanged(config.copy(stripBracketedTags = it)) },
+              modifier = Modifier.testTag("toggle_strip_bracketed_tags")
+            )
+          }
         }
       }
+    }
+  }
 
-      if (previewResult.regexError != null) {
+  if (showSaveRuleDialog) {
+    SaveExtractionRuleDialog(
+      defaultName = rawBundle.sourceLabel.ifBlank {
+        rawBundle.sourcePackage.substringAfterLast('.').ifBlank { "Default Rule" }
+      },
+      defaultFilter = rawBundle.sourcePackage.ifBlank {
+        rawBundle.sourceLabel.ifBlank { "*" }
+      },
+      currentConfig = config,
+      savedRules = savedRules,
+      onDismiss = { showSaveRuleDialog = false },
+      onSave = { name, filter ->
+        onSaveRule(name, filter, config)
+        showSaveRuleDialog = false
+      },
+      onApplyRule = { rule ->
+        onApplyRule(rule)
+        showSaveRuleDialog = false
+      },
+      onDeleteRule = onDeleteRule
+    )
+  }
+}
+
+@Composable
+private fun MetadataTableRow(
+  label: String,
+  value: String,
+  activeRoleLabel: String?
+) {
+  val isHighlighted = activeRoleLabel != null
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .then(
+        if (isHighlighted) {
+          Modifier.background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.11f))
+        } else {
+          Modifier
+        }
+      )
+      .padding(horizontal = 10.dp, vertical = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Column(
+      modifier = Modifier.width(96.dp),
+      verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+          fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium
+        ),
+        color = if (isHighlighted) {
+          MaterialTheme.colorScheme.secondary
+        } else {
+          MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      if (activeRoleLabel != null) {
         Text(
-          text = previewResult.regexError,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.error
+          text = activeRoleLabel,
+          fontFamily = RobotoFontFamily,
+          fontSize = 10.sp,
+          lineHeight = 12.sp,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.secondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
       }
+    }
 
-      // Live / Sample Parsed Result Strip
-      HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth()
+    Text(
+      text = value.ifBlank { "—" },
+      modifier = Modifier.weight(1f),
+      fontFamily = RobotoFontFamily,
+      fontSize = 12.sp,
+      lineHeight = 16.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      color = if (value.isBlank()) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+      } else {
+        MaterialTheme.colorScheme.onSurface
+      }
+    )
+  }
+}
+
+@Composable
+private fun CompactFilterChip(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  FilterChip(
+    selected = selected,
+    onClick = onClick,
+    modifier = modifier,
+    label = {
+      Text(
+        text = label,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+  )
+}
+
+@Composable
+private fun CompactTextField(
+  label: String,
+  value: String,
+  onValueChange: (String) -> Unit,
+  placeholder: String,
+  isError: Boolean = false,
+  modifier: Modifier = Modifier
+) {
+  var isFocused by remember { mutableStateOf(false) }
+
+  val borderColor = when {
+    isFocused -> MaterialTheme.colorScheme.primary
+    isError -> MaterialTheme.colorScheme.error
+    else -> MaterialTheme.colorScheme.outlineVariant
+  }
+  val borderWidth = if (isFocused) 1.5.dp else 1.dp
+
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(2.dp)
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis
+    )
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(8.dp),
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+      border = BorderStroke(borderWidth, borderColor)
+    ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.CenterStart
       ) {
-        Column(
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-          verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+        if (value.isEmpty()) {
           Text(
-            text = (if (hasLiveRaw) "Live Raw" else "Sample") +
-              "  T: \"${previewTitle.ifBlank { "—" }}\"  •  A: \"${previewArtist.ifBlank { "—" }}\"",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-          Text(
-            text = "Result  Artist: ${previewResult.artist.ifBlank { "—" }}  •  Title: ${previewResult.title.ifBlank { "—" }}",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
+            text = placeholder,
+            fontFamily = RobotoFontFamily,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
         }
+        BasicTextField(
+          value = value,
+          onValueChange = onValueChange,
+          singleLine = true,
+          textStyle = TextStyle(
+            fontFamily = RobotoFontFamily,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface
+          ),
+          cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+          modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { isFocused = it.isFocused }
+        )
       }
     }
   }
 }
 
 @Composable
-private fun SectionMiniLabel(text: String) {
-  Text(
-    text = text,
-    style = MaterialTheme.typography.labelSmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant
-  )
-}
-
-@Composable
-private fun TemplateChip(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
-  testTag: String
-) {
-  FilledTonalButton(
-    onClick = onClick,
-    modifier = Modifier
-      .height(28.dp)
-      .testTag(testTag),
-    shape = RoundedCornerShape(7.dp),
-    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-    colors = ButtonDefaults.filledTonalButtonColors(
-      containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-      } else {
-        MaterialTheme.colorScheme.surfaceVariant
-      },
-      contentColor = if (selected) {
-        MaterialTheme.colorScheme.secondary
-      } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-      }
-    )
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-      ),
-      maxLines = 1
-    )
-  }
-}
-
-@Composable
-private fun ExtractOptionPill(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
+private fun ToggleSwitchRow(
+  title: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier
 ) {
-  FilledTonalButton(
-    onClick = onClick,
-    modifier = modifier.height(32.dp),
-    shape = RoundedCornerShape(8.dp),
-    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-    colors = ButtonDefaults.filledTonalButtonColors(
-      containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-      } else {
-        MaterialTheme.colorScheme.surfaceVariant
-      },
-      contentColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-      } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-      }
-    )
+  val thumbOffset by animateDpAsState(
+    targetValue = if (checked) 18.dp else 3.dp,
+    label = "toggle_switch_thumb_offset"
+  )
+
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .heightIn(min = 30.dp)
+      .toggleable(
+        value = checked,
+        role = Role.Switch,
+        onValueChange = onCheckedChange
+      )
+      .padding(vertical = 3.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically
   ) {
     Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-      ),
+      text = title,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurface,
       maxLines = 1,
-      overflow = TextOverflow.Ellipsis
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier
+        .weight(1f)
+        .padding(end = 10.dp)
     )
+
+    Box(
+      modifier = Modifier
+        .size(width = 36.dp, height = 20.dp)
+        .clip(CircleShape)
+        .background(
+          if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+        )
+        .then(
+          if (!checked) {
+            Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+          } else {
+            Modifier
+          }
+        ),
+      contentAlignment = Alignment.CenterStart
+    ) {
+      Box(
+        modifier = Modifier
+          .offset(x = thumbOffset)
+          .size(14.dp)
+          .clip(CircleShape)
+          .background(
+            if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+          )
+      )
+    }
   }
+}
+
+@Composable
+private fun SaveExtractionRuleDialog(
+  defaultName: String,
+  defaultFilter: String,
+  currentConfig: ExtractionConfig,
+  savedRules: List<SavedExtractionRule>,
+  onDismiss: () -> Unit,
+  onSave: (name: String, sourceFilter: String) -> Unit,
+  onApplyRule: (SavedExtractionRule) -> Unit,
+  onDeleteRule: (String) -> Unit
+) {
+  var ruleName by remember(defaultName) { mutableStateOf(defaultName) }
+  var sourceFilter by remember(defaultFilter) { mutableStateOf(defaultFilter) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Text(
+        text = "Save Extraction Rule",
+        style = MaterialTheme.typography.titleMedium
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "Mode: ${currentConfig.mode.displayLabel}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.secondary
+        )
+        CompactTextField(
+          label = "Rule Name",
+          value = ruleName,
+          onValueChange = { ruleName = it },
+          placeholder = "e.g. Radio Paradise",
+          modifier = Modifier.testTag("save_rule_name_input")
+        )
+        CompactTextField(
+          label = "Package / Source Keywords (comma-separated, or * for catch-all)",
+          value = sourceFilter,
+          onValueChange = { sourceFilter = it },
+          placeholder = "e.g. com.radio.app, radio",
+          modifier = Modifier.testTag("save_rule_filter_input")
+        )
+
+        if (savedRules.isNotEmpty()) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+          Text(
+            text = "Saved Rules (${savedRules.size})",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+          )
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            savedRules.forEach { rule ->
+              Surface(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { onApplyRule(rule) },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                    Text(
+                      text = rule.name,
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      text = "${rule.sourceFilter.ifBlank { "*" }} • ${rule.config.mode.displayLabel}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                  IconButton(
+                    onClick = { onDeleteRule(rule.id) },
+                    modifier = Modifier.size(32.dp)
+                  ) {
+                    Icon(
+                      painter = painterResource(R.drawable.ic_delete),
+                      contentDescription = "Delete ${rule.name}",
+                      tint = MaterialTheme.colorScheme.error,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onSave(
+            ruleName.trim().ifBlank { "Saved Rule" },
+            sourceFilter.trim()
+          )
+        },
+        modifier = Modifier.testTag("confirm_save_rule_button")
+      ) {
+        Text("Save")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("Cancel")
+      }
+    }
+  )
 }

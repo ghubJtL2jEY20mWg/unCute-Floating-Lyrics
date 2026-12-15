@@ -54,10 +54,12 @@ class LyricsNotificationListener : NotificationListenerService() {
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification?) {
+    if (sbn?.packageName == packageName) return
     refreshAllSources()
   }
 
   override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    if (sbn?.packageName == packageName) return
     refreshAllSources()
   }
 
@@ -130,9 +132,30 @@ class LyricsNotificationListener : NotificationListenerService() {
 
   fun refreshAllSources() {
     if (!isConnected) return
-    val sourcesByPkg = linkedMapOf<String, DetectedNotificationSource>()
 
-    // 1. Collect active MediaSessions first (richest metadata: duration + exact playback position)
+    data class SessionSnapshot(
+      val sessionTitle: String,
+      val sessionArtist: String,
+      val sessionAlbum: String,
+      val durationMs: Long,
+      val positionMs: Long,
+      val isPlaying: Boolean,
+      val speed: Float,
+      val updateTime: Long
+    )
+
+    data class NotifSnapshot(
+      val appLabel: String,
+      val nTitle: String,
+      val nText: String,
+      val nSub: String,
+      val hasMediaSessionExtra: Boolean
+    )
+
+    val sessionsByPkg = linkedMapOf<String, SessionSnapshot>()
+    val notifsByPkg = linkedMapOf<String, NotifSnapshot>()
+
+    // 1. Collect active MediaSessions (duration + exact playback position + metadata)
     val component = ComponentName(this, LyricsNotificationListener::class.java)
     val controllers = runCatching {
       mediaSessionManager?.getActiveSessions(component).orEmpty()
@@ -144,41 +167,35 @@ class LyricsNotificationListener : NotificationListenerService() {
       val meta = controller.metadata
       val pb = controller.playbackState
 
-      val rawTitle = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+      val sessionTitle = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
         ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
         ?: ""
-      val rawArtist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+      val sessionArtist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
         ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
         ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         ?: ""
-      val album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+      val sessionAlbum = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
       val durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
 
-      val parsedPair = normalizeTitleAndArtist(rawTitle, rawArtist)
       val state = pb?.state ?: PlaybackState.STATE_NONE
       val isPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
       val positionMs = pb?.position?.takeIf { it >= 0L } ?: -1L
       val speed = pb?.playbackSpeed?.takeIf { it > 0f } ?: 1f
       val updateTime = pb?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
 
-      val existing = sourcesByPkg[pkg]
-      val label = resolveAppLabel(pkg, null)
-      if (existing == null || (isPlaying && !existing.isPlaying) || (parsedPair.first.isNotBlank() && existing.title.isBlank())) {
-        sourcesByPkg[pkg] = DetectedNotificationSource(
-          id = pkg,
-          packageName = pkg,
-          appLabel = label,
-          rawTitle = rawTitle.trim(),
-          rawArtist = rawArtist.trim(),
-          title = parsedPair.first,
-          artist = parsedPair.second,
-          album = album,
+      val existing = sessionsByPkg[pkg]
+      if (existing == null || (isPlaying && !existing.isPlaying) ||
+        (sessionTitle.isNotBlank() && existing.sessionTitle.isBlank())
+      ) {
+        sessionsByPkg[pkg] = SessionSnapshot(
+          sessionTitle = sessionTitle.trim(),
+          sessionArtist = sessionArtist.trim(),
+          sessionAlbum = sessionAlbum.trim(),
           durationMs = durationMs,
           positionMs = positionMs,
           isPlaying = isPlaying,
-          playbackSpeed = speed,
-          positionUpdateTimeMs = updateTime,
-          hasMediaSession = true
+          speed = speed,
+          updateTime = updateTime
         )
       }
     }
@@ -192,7 +209,8 @@ class LyricsNotificationListener : NotificationListenerService() {
       val extras = notification.extras ?: return@forEach
 
       val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-      val isMediaOutputNotification = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+      val hasSessionExtra = extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+      val isMediaOutputNotification = hasSessionExtra ||
         template.contains("MediaStyle", ignoreCase = true)
       if (!isMediaOutputNotification) return@forEach
 
@@ -201,41 +219,62 @@ class LyricsNotificationListener : NotificationListenerService() {
       val nSub = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
       val appLabel = resolveAppLabel(pkg, notification)
 
-      val existing = sourcesByPkg[pkg]
-      val rawTextField = nText.ifBlank { nSub }
-      if (existing != null) {
-        val updatedLabel = if (existing.appLabel == pkg || existing.appLabel.isBlank()) appLabel else existing.appLabel
-        if (existing.title.isBlank() && (nTitle.isNotBlank() || rawTextField.isNotBlank())) {
-          val parsed = normalizeTitleAndArtist(nTitle, rawTextField)
-          sourcesByPkg[pkg] = existing.copy(
-            appLabel = updatedLabel,
-            rawTitle = nTitle,
-            rawArtist = rawTextField,
-            title = parsed.first,
-            artist = parsed.second
-          )
-        } else if (updatedLabel != existing.appLabel) {
-          sourcesByPkg[pkg] = existing.copy(appLabel = updatedLabel)
-        }
-      } else if (nTitle.isNotBlank() || rawTextField.isNotBlank()) {
-        val parsed = normalizeTitleAndArtist(nTitle, rawTextField)
-        sourcesByPkg[pkg] = DetectedNotificationSource(
-          id = pkg,
-          packageName = pkg,
+      val existing = notifsByPkg[pkg]
+      if (existing == null || (nTitle.isNotBlank() && existing.nTitle.isBlank())) {
+        notifsByPkg[pkg] = NotifSnapshot(
           appLabel = appLabel,
-          rawTitle = nTitle,
-          rawArtist = rawTextField,
-          title = parsed.first,
-          artist = parsed.second,
-          album = nSub,
-          durationMs = 0L,
-          positionMs = -1L,
-          isPlaying = true,
-          playbackSpeed = 1f,
-          positionUpdateTimeMs = SystemClock.elapsedRealtime(),
-          hasMediaSession = extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+          nTitle = nTitle,
+          nText = nText,
+          nSub = nSub,
+          hasMediaSessionExtra = hasSessionExtra
         )
       }
+    }
+
+    // 3. Merge per package and apply Section 3.A pre-cleaning capture logic
+    val allPkgs = linkedSetOf<String>().apply {
+      addAll(sessionsByPkg.keys)
+      addAll(notifsByPkg.keys)
+    }
+
+    val sourcesByPkg = linkedMapOf<String, DetectedNotificationSource>()
+    allPkgs.forEach { pkg ->
+      val sess = sessionsByPkg[pkg]
+      val notif = notifsByPkg[pkg]
+      val durationMs = sess?.durationMs ?: 0L
+      val resolved = com.example.lyrics.MetadataExtractor.resolvePreferredCaptureFields(
+        notifTitle = notif?.nTitle.orEmpty(),
+        notifText = notif?.nText.orEmpty(),
+        notifSubText = notif?.nSub.orEmpty(),
+        sessionTitle = sess?.sessionTitle.orEmpty(),
+        sessionArtist = sess?.sessionArtist.orEmpty(),
+        sessionAlbum = sess?.sessionAlbum.orEmpty(),
+        durationMs = durationMs
+      )
+
+      if (resolved.rawTitle.isBlank() && resolved.rawText.isBlank() && sess == null) return@forEach
+
+      val parsedPair = normalizeTitleAndArtist(resolved.rawTitle, resolved.rawText)
+      val appLabel = notif?.appLabel?.takeIf { it.isNotBlank() && it != pkg }
+        ?: resolveAppLabel(pkg, null)
+
+      sourcesByPkg[pkg] = DetectedNotificationSource(
+        id = pkg,
+        packageName = pkg,
+        appLabel = appLabel,
+        rawTitle = resolved.rawTitle,
+        rawArtist = resolved.rawText,
+        rawSubText = resolved.rawSubText,
+        title = parsedPair.first,
+        artist = parsedPair.second,
+        album = resolved.rawSubText,
+        durationMs = durationMs,
+        positionMs = sess?.positionMs ?: -1L,
+        isPlaying = sess?.isPlaying ?: true,
+        playbackSpeed = sess?.speed ?: 1f,
+        positionUpdateTimeMs = sess?.updateTime ?: SystemClock.elapsedRealtime(),
+        hasMediaSession = sess != null || (notif?.hasMediaSessionExtra == true)
+      )
     }
 
     val ordered = sourcesByPkg.values.sortedWith(
@@ -314,6 +353,25 @@ class LyricsNotificationListener : NotificationListenerService() {
 
     fun requestRefresh() {
       instance?.refreshAllSources()
+    }
+
+    fun requestDisconnect() {
+      val listener = instance ?: return
+      listener.isConnected = false
+      listener.teardownMediaSessionMonitoring()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        runCatching { listener.requestUnbind() }
+      }
+      instance = null
+    }
+
+    fun requestRebindIfNeeded(context: Context) {
+      if (instance != null) return
+      if (!isEnabled(context)) return
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        val component = ComponentName(context.applicationContext, LyricsNotificationListener::class.java)
+        runCatching { requestRebind(component) }
+      }
     }
   }
 }

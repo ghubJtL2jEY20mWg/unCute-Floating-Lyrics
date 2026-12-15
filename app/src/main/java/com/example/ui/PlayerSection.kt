@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,10 +45,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.OverlaySettings
 import com.example.lyrics.DetectedNotificationSource
+import com.example.lyrics.ExtractionConfig
 import com.example.lyrics.LyricLine
 import com.example.lyrics.LyricsProvider
 import com.example.lyrics.LyricsSessionState
-import com.example.lyrics.MetadataExtractionConfig
+import com.example.lyrics.SavedExtractionRule
 import com.example.lyrics.SyncClockMode
 import com.example.media.LyricsNotificationListener
 import com.example.ui.theme.RobotoCondensedFontFamily
@@ -71,7 +73,11 @@ fun PlayerSection(
   onSyncedLineTapped: (Long) -> Unit,
   onToggleProvider: (LyricsProvider) -> Unit,
   onMoveProvider: (LyricsProvider, Int) -> Unit,
-  onUpdateExtractionConfig: (MetadataExtractionConfig) -> Unit,
+  onUpdateExtractionConfig: (ExtractionConfig) -> Unit,
+  onSaveExtractionRule: (name: String, sourceFilter: String, config: ExtractionConfig) -> Unit,
+  onApplyExtractionRule: (SavedExtractionRule) -> Unit,
+  onDeleteExtractionRule: (String) -> Unit,
+  onToggleOverlay: () -> Unit,
   onOpenSearchTab: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -376,12 +382,17 @@ fun PlayerSection(
       onRefresh = onRefreshNotifications
     )
 
-    // 4. Artist & Title Extraction Card (directly under Media Output)
+    // 4. Metadata Preview & Extraction Controls Panel (directly under Media Output)
     MetadataExtractionCard(
+      rawBundle = session.rawMediaBundle,
       config = settings.extraction,
-      rawTitle = session.rawMediaTitle,
-      rawArtist = session.rawMediaArtist,
-      onConfigChanged = onUpdateExtractionConfig
+      savedRules = settings.savedRules,
+      overlayRunning = session.overlayRunning,
+      onConfigChanged = onUpdateExtractionConfig,
+      onSaveRule = onSaveExtractionRule,
+      onApplyRule = onApplyExtractionRule,
+      onDeleteRule = onDeleteExtractionRule,
+      onToggleStartStop = onToggleOverlay
     )
 
     // 5. Prioritized & Toggleable Lyrics Sources Card (LRCLIB, Unison, lrcmux, Karalyr)
@@ -705,7 +716,7 @@ private fun CenteredSyncedLinesCard(
           Surface(
             modifier = Modifier
               .fillMaxWidth()
-              .height(27.dp)
+              .heightIn(min = 27.dp)
               .clip(RoundedCornerShape(7.dp))
               .clickable { onLineTapped(line.timeMs) }
               .testTag(if (isCenter) "synced_line_center" else "synced_line_offset_$offset"),
@@ -724,7 +735,7 @@ private fun CenteredSyncedLinesCard(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 3.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -746,8 +757,7 @@ private fun CenteredSyncedLinesCard(
                   fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = true,
                 modifier = Modifier.weight(1f)
               )
             }

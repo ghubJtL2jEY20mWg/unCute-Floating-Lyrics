@@ -18,6 +18,7 @@ data class LyricsSessionState(
   val currentTrack: TrackMetadata? = null,
   val rawMediaTitle: String = "",
   val rawMediaArtist: String = "",
+  val rawMediaBundle: RawMetadataBundle = RawMetadataBundle(),
   val lyricsResult: LyricsResult? = null,
   val isLoadingLyrics: Boolean = false,
   val statusMessage: String? = null,
@@ -52,12 +53,23 @@ object PlaybackTimelineController {
   private val _state = MutableStateFlow(LyricsSessionState())
   val state: StateFlow<LyricsSessionState> = _state.asStateFlow()
 
+  private val _autoMatchedConfig = MutableStateFlow<ExtractionConfig?>(null)
+  val autoMatchedConfig: StateFlow<ExtractionConfig?> = _autoMatchedConfig.asStateFlow()
+
   private var orderedEnabledProviders: List<LyricsProvider> = LyricsProvider.DEFAULT_ORDER
   private var lineCount: Int = 2
   private var activeLineRow: Int = 1
   private var globalOffsetMs: Long = 0L
   private var selectedNotificationPackage: String = ""
-  private var extractionConfig: MetadataExtractionConfig = MetadataExtractionConfig()
+  private var extractionConfig: ExtractionConfig = ExtractionConfig()
+  private var savedRules: List<SavedExtractionRule> = emptyList()
+  private var lastRuleMatchedPackage: String? = null
+  private var lastRuleMatchedByRule: Boolean = false
+
+  // Tracks the identity of the currently playing external media item (both raw notification/broadcast
+  // key and extracted artist|title key) so a manual search selection stays active across both
+  // NotificationListener updates and media broadcasts until the external player actually changes songs.
+  private val manualOverrideTracker = ManualOverrideTracker()
 
   // Monotonic clock / interpolated session position state
   private var basePositionMs: Long = 0L
@@ -69,11 +81,16 @@ object PlaybackTimelineController {
   private var tickerJob: Job? = null
   private var fetchJob: Job? = null
 
+  fun consumeAutoMatchedConfig() {
+    _autoMatchedConfig.value = null
+  }
+
   fun applySettings(settings: OverlaySettings) {
     val nextProviders = settings.orderedEnabledProviders()
     val providersChanged = orderedEnabledProviders != nextProviders
     val selectedPkgChanged = selectedNotificationPackage != settings.selectedNotificationPackage
     val extractionChanged = extractionConfig != settings.extraction
+    val rulesChanged = savedRules != settings.savedRules
 
     orderedEnabledProviders = nextProviders
     lineCount = settings.lineCount.coerceIn(OverlaySettings.MIN_LINES, OverlaySettings.MAX_LINES)
@@ -81,13 +98,18 @@ object PlaybackTimelineController {
     globalOffsetMs = settings.timelineOffsetMs
     selectedNotificationPackage = settings.selectedNotificationPackage
     extractionConfig = settings.extraction
+    savedRules = settings.savedRules
 
     _state.update { current ->
       recomputeDisplayLines(current.copy(globalOffsetMs = globalOffsetMs))
     }
 
-    if ((selectedPkgChanged || extractionChanged) && _state.value.detectedNotifications.isNotEmpty()) {
-      applySelectedNotificationSource(_state.value.detectedNotifications)
+    if ((selectedPkgChanged || extractionChanged || rulesChanged) && _state.value.detectedNotifications.isNotEmpty()) {
+      applySelectedNotificationSource(
+        sources = _state.value.detectedNotifications,
+        forceReapplyExtraction = extractionChanged,
+        allowRuleSwitch = selectedPkgChanged || rulesChanged
+      )
     } else if (providersChanged && _state.value.currentTrack != null) {
       refetchCurrentTrack()
     }
@@ -105,12 +127,23 @@ object PlaybackTimelineController {
     _state.update { it.copy(overlayRunning = running) }
   }
 
-  fun onNotificationSourcesUpdated(sources: List<DetectedNotificationSource>) {
-    _state.update { it.copy(detectedNotifications = sources) }
-    applySelectedNotificationSource(sources)
+  fun shutdown() {
+    fetchJob?.cancel()
+    fetchJob = null
+    stopTicker()
+    _state.update { it.copy(overlayRunning = false, isPlaying = false) }
   }
 
-  private fun applySelectedNotificationSource(sources: List<DetectedNotificationSource>) {
+  fun onNotificationSourcesUpdated(sources: List<DetectedNotificationSource>) {
+    _state.update { it.copy(detectedNotifications = sources) }
+    applySelectedNotificationSource(sources, forceReapplyExtraction = false, allowRuleSwitch = true)
+  }
+
+  private fun applySelectedNotificationSource(
+    sources: List<DetectedNotificationSource>,
+    forceReapplyExtraction: Boolean = false,
+    allowRuleSwitch: Boolean = true
+  ) {
     val chosen = if (selectedNotificationPackage.isNotBlank()) {
       sources.firstOrNull { it.packageName == selectedNotificationPackage }
     } else {
@@ -118,36 +151,76 @@ object PlaybackTimelineController {
         ?: sources.firstOrNull { it.rawTitle.isNotBlank() || it.rawArtist.isNotBlank() }
     }
 
+    val rawBundle = if (chosen != null) {
+      RawMetadataBundle(
+        sourceLabel = chosen.appLabel,
+        sourcePackage = chosen.packageName,
+        rawTitle = chosen.rawTitle,
+        rawText = chosen.rawArtist,
+        rawSubText = chosen.rawSubText.ifBlank { chosen.album }
+      )
+    } else {
+      RawMetadataBundle()
+    }
+
     _state.update {
       it.copy(
         activeNotificationPackage = chosen?.packageName,
         rawMediaTitle = chosen?.rawTitle.orEmpty(),
-        rawMediaArtist = chosen?.rawArtist.orEmpty()
+        rawMediaArtist = chosen?.rawArtist.orEmpty(),
+        rawMediaBundle = rawBundle
       )
     }
 
     if (chosen == null || (chosen.rawTitle.isBlank() && chosen.rawArtist.isBlank())) return
 
-    val extracted = MetadataExtractor.extract(
-      rawTitle = chosen.rawTitle,
-      rawArtist = chosen.rawArtist,
-      config = extractionConfig
-    )
-    if (extracted.title.isBlank() && extracted.artist.isBlank()) return
+    // Per-package saved rule matching when switching packages or updating rules
+    val packageChanged = chosen.packageName != lastRuleMatchedPackage
+    if (allowRuleSwitch && (packageChanged || savedRules.isNotEmpty() && lastRuleMatchedPackage == null)) {
+      lastRuleMatchedPackage = chosen.packageName
+      val matchedRule = MetadataExtractor.matchRule(rawBundle, savedRules)
+      if (matchedRule != null) {
+        lastRuleMatchedByRule = true
+        if (matchedRule.config != extractionConfig) {
+          extractionConfig = matchedRule.config
+          _autoMatchedConfig.value = matchedRule.config
+        }
+      } else if (packageChanged && lastRuleMatchedByRule) {
+        lastRuleMatchedByRule = false
+        val defaultConfig = ExtractionConfig()
+        if (extractionConfig != defaultConfig) {
+          extractionConfig = defaultConfig
+          _autoMatchedConfig.value = defaultConfig
+        }
+      }
+    }
+
+    val extracted = MetadataExtractor.extract(rawBundle, extractionConfig)
+    if (extracted.cleanTitle.isBlank() && extracted.cleanArtist.isBlank()) return
 
     val incomingTrack = TrackMetadata(
-      title = extracted.title.ifBlank { chosen.rawTitle.ifBlank { chosen.rawArtist } },
-      artist = extracted.artist,
+      title = extracted.cleanTitle.ifBlank { chosen.rawTitle.ifBlank { chosen.rawArtist } },
+      artist = extracted.cleanArtist,
       album = chosen.album,
       durationMs = chosen.durationMs,
       detectedFrom = chosen.appLabel
     )
 
+    val incomingMediaKey =
+      ManualOverrideTracker.buildMediaKey(chosen.packageName, chosen.rawTitle, chosen.rawArtist)
+    val isManualOverrideActive = !forceReapplyExtraction && manualOverrideTracker.onExternalMediaDetected(
+      mediaKey = incomingMediaKey,
+      extractedTrackKey = incomingTrack.normalizedKey
+    )
+
     val currentTrack = _state.value.currentTrack
-    val isSameTrack = currentTrack != null && currentTrack.normalizedKey == incomingTrack.normalizedKey
+    val isSameTrack = isManualOverrideActive ||
+      (currentTrack != null && currentTrack.normalizedKey == incomingTrack.normalizedKey)
     val hasValidDurationSync = chosen.durationMs > 0L && chosen.positionMs >= 0L
 
     if (!isSameTrack) {
+      // A genuinely new song started — clear any manual search override
+      manualOverrideTracker.clearOverride()
       trackDurationMs = chosen.durationMs.coerceAtLeast(0L)
       if (hasValidDurationSync) {
         syncClockMode = SyncClockMode.DURATION_SYNC
@@ -205,18 +278,31 @@ object PlaybackTimelineController {
   }
 
   fun onSongChanged(track: TrackMetadata, autoPlay: Boolean = true, initialPositionMs: Long = -1L) {
-    val extracted = MetadataExtractor.extract(
+    val incomingBroadcastKey =
+      ManualOverrideTracker.buildMediaKey("broadcast", track.title, track.artist)
+
+    val rawBundle = RawMetadataBundle(
+      sourceLabel = track.detectedFrom,
+      sourcePackage = "",
       rawTitle = track.title,
-      rawArtist = track.artist,
-      config = extractionConfig
+      rawText = track.artist,
+      rawSubText = track.album
     )
+    val effectiveConfig = MetadataExtractor.matchRule(rawBundle, savedRules)?.config ?: extractionConfig
+    val extracted = MetadataExtractor.extract(rawBundle, effectiveConfig)
     val resolvedTrack = track.copy(
-      title = extracted.title.ifBlank { track.title },
-      artist = extracted.artist
+      title = extracted.cleanTitle.ifBlank { track.title },
+      artist = extracted.cleanArtist
     )
 
+    val isManualOverrideActive = manualOverrideTracker.onExternalMediaDetected(
+      mediaKey = incomingBroadcastKey,
+      extractedTrackKey = resolvedTrack.normalizedKey
+    )
     val current = _state.value.currentTrack
-    if (current != null && current.normalizedKey == resolvedTrack.normalizedKey && _state.value.lyricsResult != null) {
+    if (isManualOverrideActive ||
+      (current != null && current.normalizedKey == resolvedTrack.normalizedKey && _state.value.lyricsResult != null)
+    ) {
       if (resolvedTrack.durationMs > 0L && initialPositionMs >= 0L) {
         trackDurationMs = resolvedTrack.durationMs
         syncClockMode = SyncClockMode.DURATION_SYNC
@@ -237,6 +323,8 @@ object PlaybackTimelineController {
       return
     }
 
+    manualOverrideTracker.clearOverride()
+
     trackDurationMs = resolvedTrack.durationMs.coerceAtLeast(0L)
     if (trackDurationMs > 0L && initialPositionMs >= 0L) {
       syncClockMode = SyncClockMode.DURATION_SYNC
@@ -254,6 +342,7 @@ object PlaybackTimelineController {
           currentTrack = resolvedTrack,
           rawMediaTitle = track.title,
           rawMediaArtist = track.artist,
+          rawMediaBundle = rawBundle,
           lyricsResult = null,
           isLoadingLyrics = true,
           statusMessage = "Searching ${activeSourcesLabel()}…",
@@ -272,11 +361,39 @@ object PlaybackTimelineController {
 
   fun loadLyricsResult(result: LyricsResult, detectedFrom: String = "Search", autoPlay: Boolean = true) {
     fetchJob?.cancel()
-    trackDurationMs = ((result.durationSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
-    syncClockMode = if (trackDurationMs > 0L) SyncClockMode.DURATION_SYNC else SyncClockMode.TRACK_CHANGE_TIMER
-    basePositionMs = 0L
-    baseRealtimeMs = SystemClock.elapsedRealtime()
-    playbackSpeed = 1f
+
+    val currentState = _state.value
+    val hasActiveExternalTrack = currentState.currentTrack != null && manualOverrideTracker.hasDetectedExternalMedia
+    // Pin this manual lyrics selection to the currently playing external song so incoming
+    // notification/session/broadcast updates don't overwrite it until the song actually changes.
+    manualOverrideTracker.pinCurrentExternalMedia()
+
+    val resultDurationMs = ((result.durationSec ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+    val preservedElapsedMs = if (hasActiveExternalTrack) {
+      computeCurrentElapsedMs(currentState.isPlaying)
+    } else {
+      0L
+    }
+
+    if (hasActiveExternalTrack) {
+      if (trackDurationMs <= 0L && resultDurationMs > 0L) {
+        trackDurationMs = resultDurationMs
+      }
+      basePositionMs = if (trackDurationMs > 0L && preservedElapsedMs >= trackDurationMs) {
+        0L
+      } else {
+        preservedElapsedMs.coerceAtLeast(0L)
+      }
+      baseRealtimeMs = SystemClock.elapsedRealtime()
+    } else {
+      trackDurationMs = resultDurationMs
+      syncClockMode = if (trackDurationMs > 0L) SyncClockMode.DURATION_SYNC else SyncClockMode.TRACK_CHANGE_TIMER
+      basePositionMs = 0L
+      baseRealtimeMs = SystemClock.elapsedRealtime()
+      playbackSpeed = 1f
+    }
+
+    val shouldPlay = if (hasActiveExternalTrack) currentState.isPlaying else autoPlay
 
     val track = TrackMetadata(
       title = result.trackName,
@@ -297,8 +414,8 @@ object PlaybackTimelineController {
           } else {
             "Plain lyrics via ${result.provider.label}"
           },
-          isPlaying = autoPlay,
-          elapsedMs = 0L,
+          isPlaying = shouldPlay,
+          elapsedMs = basePositionMs,
           durationMs = trackDurationMs,
           syncClockMode = syncClockMode,
           activeLineIndex = -1
@@ -306,7 +423,7 @@ object PlaybackTimelineController {
       )
     }
 
-    if (autoPlay) startTicker() else stopTicker()
+    if (shouldPlay) startTicker() else stopTicker()
   }
 
   fun refetchCurrentTrack() {
@@ -523,4 +640,45 @@ object PlaybackTimelineController {
 
   private fun activeSourcesLabel(): String =
     orderedEnabledProviders.joinToString(", ") { it.label }
+}
+
+/**
+ * Pure-Kotlin helper that tracks the currently detected external media item and pins a manual
+ * lyrics selection against both raw media keys (NotificationListener/Broadcast) and extracted
+ * normalized track keys so repeat updates never overwrite manually chosen lyrics.
+ */
+internal class ManualOverrideTracker {
+  private var lastDetectedMediaKey: String? = null
+  private var lastDetectedTrackKey: String? = null
+  private var pinnedMediaKey: String? = null
+  private var pinnedTrackKey: String? = null
+
+  val hasDetectedExternalMedia: Boolean
+    get() = lastDetectedMediaKey != null || lastDetectedTrackKey != null
+
+  fun onExternalMediaDetected(mediaKey: String, extractedTrackKey: String): Boolean {
+    lastDetectedMediaKey = mediaKey
+    lastDetectedTrackKey = extractedTrackKey
+
+    val matchesPinnedMedia = pinnedMediaKey != null && pinnedMediaKey == mediaKey
+    val matchesPinnedTrack = pinnedTrackKey != null &&
+      extractedTrackKey.isNotBlank() &&
+      pinnedTrackKey == extractedTrackKey
+    return matchesPinnedMedia || matchesPinnedTrack
+  }
+
+  fun pinCurrentExternalMedia() {
+    pinnedMediaKey = lastDetectedMediaKey
+    pinnedTrackKey = lastDetectedTrackKey
+  }
+
+  fun clearOverride() {
+    pinnedMediaKey = null
+    pinnedTrackKey = null
+  }
+
+  companion object {
+    fun buildMediaKey(sourceId: String, rawTitle: String, rawArtist: String): String =
+      "${sourceId.trim().lowercase()}|${rawTitle.trim().lowercase()}|${rawArtist.trim().lowercase()}"
+  }
 }

@@ -1,6 +1,7 @@
 package com.example.overlay
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,7 +17,10 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -52,6 +56,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.system.exitProcess
 
 /**
  * Single-process foreground service hosting the lightweight native Android View floating lyrics bar.
@@ -149,6 +154,20 @@ class LyricsOverlayService : Service() {
         return START_NOT_STICKY
       }
 
+      ACTION_EXIT_APP -> {
+        unregisterMediaBroadcasts()
+        removeOverlayView()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+          @Suppress("DEPRECATION")
+          stopForeground(true)
+        }
+        stopSelf()
+        exitApp(applicationContext)
+        return START_NOT_STICKY
+      }
+
       ACTION_TOGGLE_CLICK_THROUGH -> {
         serviceScope.launch {
           settingsRepository.updateClickThrough(!currentSettings.clickThrough)
@@ -164,6 +183,7 @@ class LyricsOverlayService : Service() {
 
     startAsForeground(buildNotification(currentSession))
     PlaybackTimelineController.setOverlayRunning(true)
+    LyricsNotificationListener.requestRebindIfNeeded(applicationContext)
     LyricsNotificationListener.requestRefresh()
 
     if (rootContainer == null) {
@@ -235,6 +255,13 @@ class LyricsOverlayService : Service() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    val exitAppIntent = PendingIntent.getService(
+      this,
+      3,
+      Intent(this, LyricsOverlayService::class.java).apply { action = ACTION_EXIT_APP },
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     val subtitle = session.currentTrack?.displayHeader ?: getString(R.string.overlay_notif_idle)
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -246,6 +273,7 @@ class LyricsOverlayService : Service() {
       .setSilent(true)
       .addAction(0, getString(R.string.overlay_action_toggle_click_through), clickThroughIntent)
       .addAction(0, getString(R.string.overlay_action_stop), stopIntent)
+      .addAction(0, getString(R.string.overlay_action_exit_app), exitAppIntent)
       .build()
   }
 
@@ -457,18 +485,12 @@ class LyricsOverlayService : Service() {
       1f
     )
 
-    // 1. Background: pure black (#000000) with configurable opacity (5%..100%)
-    //    + 1dp white (#FFFFFF) border fixed at alpha 24 / 255 (~9%, matching 5% opacity value) + corner roundness (0..28dp)
+    // 1. Background: pure black (#000000) with configurable opacity (5%..100%) + corner roundness (0..28dp), no border
     val opacityFraction = settings.opacityPercent / 100f
     val bgAlpha = (opacityFraction * 255f).roundToInt().coerceIn(13, 255)
-    val borderAlpha = 24
     val bgDrawable = GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
       setColor(Color.argb(bgAlpha, 0, 0, 0))
-      setStroke(
-        DisplayMetricsHelper.dpToPx(this@LyricsOverlayService, 1f).coerceAtLeast(1),
-        Color.argb(borderAlpha, 255, 255, 255)
-      )
       cornerRadius = DisplayMetricsHelper.dpToPxFloat(
         this@LyricsOverlayService,
         settings.cornerRadiusDp.toFloat()
@@ -476,17 +498,10 @@ class LyricsOverlayService : Service() {
     }
     root.background = bgDrawable
 
-    // 2. Padding: reduce vertical padding (1dp..8dp) in compact mode; balance right padding in click-through
-    val verticalPadDp = if (isCompact) {
-      val fraction = ((settings.heightDp - OverlaySettings.MIN_HEIGHT_DP).toFloat() /
-        (OverlaySettings.COMPACT_HEIGHT_THRESHOLD_DP - OverlaySettings.MIN_HEIGHT_DP).toFloat())
-        .coerceIn(0f, 1f)
-      1f + fraction * 7f
-    } else {
-      6f
-    }
-    val leftPadDp = 12f
-    val rightPadDp = if (settings.clickThrough) 12f else 26f
+    // 2. Minimal padding so text fills the overlay cleanly without borders hiding text
+    val verticalPadDp = if (isCompact) 0f else 2f
+    val leftPadDp = 3f
+    val rightPadDp = if (settings.clickThrough) 3f else 20f
 
     row.setPadding(
       DisplayMetricsHelper.dpToPx(this, leftPadDp),
@@ -750,6 +765,7 @@ class LyricsOverlayService : Service() {
 
     const val ACTION_START = "com.example.action.OVERLAY_START"
     const val ACTION_STOP = "com.example.action.OVERLAY_STOP"
+    const val ACTION_EXIT_APP = "com.example.action.EXIT_APP"
     const val ACTION_TOGGLE_CLICK_THROUGH = "com.example.action.OVERLAY_TOGGLE_CLICK_THROUGH"
 
     fun start(context: Context) {
@@ -761,6 +777,27 @@ class LyricsOverlayService : Service() {
 
     fun stop(context: Context) {
       context.stopService(Intent(context, LyricsOverlayService::class.java))
+    }
+
+    fun exitApp(context: Context) {
+      val appCtx = context.applicationContext
+      PlaybackTimelineController.shutdown()
+      LyricsNotificationListener.requestDisconnect()
+      runCatching { appCtx.stopService(Intent(appCtx, LyricsOverlayService::class.java)) }
+      runCatching {
+        val nm = appCtx.getSystemService(NotificationManager::class.java)
+        nm?.cancel(NOTIFICATION_ID)
+      }
+      runCatching {
+        val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.appTasks?.forEach { task ->
+          runCatching { task.finishAndRemoveTask() }
+        }
+      }
+      Handler(Looper.getMainLooper()).postDelayed({
+        Process.killProcess(Process.myPid())
+        exitProcess(0)
+      }, 120L)
     }
   }
 }

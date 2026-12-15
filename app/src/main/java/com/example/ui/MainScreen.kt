@@ -247,23 +247,26 @@ fun MainScreen(viewModel: MainViewModel) {
               .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            // Compact single-row Header & Live Overlay Toggle
+            val onToggleOverlayAction: () -> Unit = {
+              if (session.overlayRunning) {
+                viewModel.stopOverlay()
+              } else if (hasOverlayPermission) {
+                viewModel.startOverlay()
+              } else {
+                val intent = Intent(
+                  Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                  Uri.parse("package:${context.packageName}")
+                )
+                overlayPermissionLauncher.launch(intent)
+              }
+            }
+
+            // Compact Header with Hide/Show Overlay + Exit App actions
             OverlayHeaderBar(
               overlayRunning = session.overlayRunning,
               hasOverlayPermission = hasOverlayPermission,
-              onToggleOverlay = {
-                if (session.overlayRunning) {
-                  viewModel.stopOverlay()
-                } else if (hasOverlayPermission) {
-                  viewModel.startOverlay()
-                } else {
-                  val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${context.packageName}")
-                  )
-                  overlayPermissionLauncher.launch(intent)
-                }
-              }
+              onToggleOverlay = onToggleOverlayAction,
+              onExitApp = viewModel::exitApp
             )
 
             // Compact Permission Banners (only shown when missing)
@@ -326,6 +329,10 @@ fun MainScreen(viewModel: MainViewModel) {
                 onToggleProvider = viewModel::toggleProvider,
                 onMoveProvider = viewModel::moveProvider,
                 onUpdateExtractionConfig = viewModel::updateExtractionConfig,
+                onSaveExtractionRule = viewModel::saveExtractionRule,
+                onApplyExtractionRule = viewModel::applyExtractionRule,
+                onDeleteExtractionRule = viewModel::deleteExtractionRule,
+                onToggleOverlay = onToggleOverlayAction,
                 onOpenSearchTab = { selectedTab = 2 }
               )
 
@@ -371,7 +378,8 @@ fun MainScreen(viewModel: MainViewModel) {
 private fun OverlayHeaderBar(
   overlayRunning: Boolean,
   hasOverlayPermission: Boolean,
-  onToggleOverlay: () -> Unit
+  onToggleOverlay: () -> Unit,
+  onExitApp: () -> Unit
 ) {
   Card(
     modifier = Modifier.fillMaxWidth(),
@@ -382,17 +390,16 @@ private fun OverlayHeaderBar(
       color = if (overlayRunning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
     )
   ) {
-    Row(
+    Column(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
+      verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.weight(1f).padding(end = 8.dp)
+        modifier = Modifier.fillMaxWidth()
       ) {
         Box(
           modifier = Modifier
@@ -412,39 +419,74 @@ private fun OverlayHeaderBar(
         )
       }
 
-      Button(
-        onClick = onToggleOverlay,
-        modifier = Modifier
-          .height(36.dp)
-          .testTag("toggle_overlay_button"),
-        shape = RoundedCornerShape(9.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        colors = if (overlayRunning) {
-          ButtonDefaults.buttonColors(
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        Button(
+          onClick = onToggleOverlay,
+          modifier = Modifier
+            .weight(1f)
+            .height(36.dp)
+            .testTag("toggle_overlay_button"),
+          shape = RoundedCornerShape(9.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+          colors = if (overlayRunning) {
+            ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.secondaryContainer,
+              contentColor = MaterialTheme.colorScheme.secondary
+            )
+          } else {
+            ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+          }
+        ) {
+          Icon(
+            painter = painterResource(R.drawable.ic_layers),
+            contentDescription = stringResource(R.string.cd_overlay_icon),
+            modifier = Modifier.size(15.dp)
+          )
+          Spacer(modifier = Modifier.width(5.dp))
+          Text(
+            text = when {
+              overlayRunning -> stringResource(R.string.header_hide_overlay)
+              hasOverlayPermission -> stringResource(R.string.header_show_overlay)
+              else -> "Grant Overlay"
+            },
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+
+        Button(
+          onClick = onExitApp,
+          modifier = Modifier
+            .weight(1f)
+            .height(36.dp)
+            .testTag("exit_app_button"),
+          shape = RoundedCornerShape(9.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+          colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.error
           )
-        } else {
-          ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+          Icon(
+            painter = painterResource(R.drawable.ic_power_off),
+            contentDescription = stringResource(R.string.cd_exit_app),
+            modifier = Modifier.size(15.dp)
+          )
+          Spacer(modifier = Modifier.width(5.dp))
+          Text(
+            text = stringResource(R.string.header_exit_app),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
-      ) {
-        Icon(
-          painter = painterResource(R.drawable.ic_layers),
-          contentDescription = stringResource(R.string.cd_overlay_icon),
-          modifier = Modifier.size(15.dp)
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-          text = when {
-            overlayRunning -> "Stop Overlay"
-            hasOverlayPermission -> "Start Overlay"
-            else -> "Grant"
-          },
-          style = MaterialTheme.typography.labelLarge
-        )
       }
     }
   }

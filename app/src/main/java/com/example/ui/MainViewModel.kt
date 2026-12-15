@@ -7,11 +7,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.OverlaySettings
 import com.example.data.OverlayTextAlign
 import com.example.data.SettingsRepository
+import com.example.lyrics.ExtractionConfig
 import com.example.lyrics.LyricsProvider
 import com.example.lyrics.LyricsResult
 import com.example.lyrics.LyricsSessionState
-import com.example.lyrics.MetadataExtractionConfig
 import com.example.lyrics.PlaybackTimelineController
+import com.example.lyrics.SavedExtractionRule
 import com.example.media.LyricsNotificationListener
 import com.example.overlay.DisplayMetricsHelper
 import com.example.overlay.LyricsOverlayService
@@ -54,6 +55,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         PlaybackTimelineController.applySettings(latest)
       }
     }
+    viewModelScope.launch {
+      PlaybackTimelineController.autoMatchedConfig.collect { matched ->
+        if (matched != null) {
+          PlaybackTimelineController.consumeAutoMatchedConfig()
+          repository.updateExtractionConfig(matched)
+        }
+      }
+    }
   }
 
   fun clearSnackbar() {
@@ -66,6 +75,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun stopOverlay() {
     LyricsOverlayService.stop(getApplication())
+  }
+
+  fun exitApp() {
+    LyricsOverlayService.exitApp(getApplication())
   }
 
   fun refreshNotificationSources() {
@@ -149,8 +162,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.updateProviders(list, current.enabledProviders)
   }
 
-  fun updateExtractionConfig(config: MetadataExtractionConfig) = viewModelScope.launch {
+  fun updateExtractionConfig(config: ExtractionConfig) = viewModelScope.launch {
     repository.updateExtractionConfig(config)
+  }
+
+  fun saveExtractionRule(name: String, sourceFilter: String, config: ExtractionConfig) = viewModelScope.launch {
+    val cleanName = name.trim().ifBlank { "Saved Rule" }
+    val cleanFilter = sourceFilter.trim()
+    val existing = settings.value.savedRules.toMutableList()
+    val existingIdx = existing.indexOfFirst {
+      it.sourceFilter.trim().equals(cleanFilter, ignoreCase = true)
+    }
+    val newRule = SavedExtractionRule(
+      id = if (existingIdx >= 0) existing[existingIdx].id else "rule_${System.currentTimeMillis()}",
+      name = cleanName,
+      sourceFilter = cleanFilter,
+      config = config,
+      enabled = true
+    )
+    if (existingIdx >= 0) {
+      existing[existingIdx] = newRule
+    } else {
+      existing.add(0, newRule)
+    }
+    repository.updateSavedRules(existing)
+    repository.updateExtractionConfig(config)
+    _snackbarMessage.value = "Saved rule: $cleanName"
+  }
+
+  fun applyExtractionRule(rule: SavedExtractionRule) = viewModelScope.launch {
+    repository.updateExtractionConfig(rule.config)
+    _snackbarMessage.value = "Applied rule: ${rule.name}"
+  }
+
+  fun deleteExtractionRule(ruleId: String) = viewModelScope.launch {
+    val updated = settings.value.savedRules.filterNot { it.id == ruleId }
+    repository.updateSavedRules(updated)
+    _snackbarMessage.value = "Deleted saved rule"
   }
 
   fun updateGlobalOffset(offsetMs: Long) {

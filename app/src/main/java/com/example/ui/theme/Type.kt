@@ -53,6 +53,12 @@ val Typography = Typography(
     fontSize = 12.sp,
     lineHeight = 16.sp
   ),
+  bodySmall = TextStyle(
+    fontFamily = RobotoFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 12.sp,
+    lineHeight = 16.sp
+  ),
   labelLarge = TextStyle(
     fontFamily = RobotoFontFamily,
     fontWeight = FontWeight.Medium,

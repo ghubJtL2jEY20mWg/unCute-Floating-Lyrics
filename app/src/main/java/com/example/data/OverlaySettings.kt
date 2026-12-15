@@ -1,11 +1,8 @@
 package com.example.data
 
-import com.example.lyrics.ExtractionMode
-import com.example.lyrics.FieldOrder
+import com.example.lyrics.ExtractionConfig
 import com.example.lyrics.LyricsProvider
-import com.example.lyrics.MetadataExtractionConfig
-import com.example.lyrics.MetadataSourceField
-import com.example.lyrics.SplitMethod
+import com.example.lyrics.SavedExtractionRule
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,7 +23,7 @@ data class OverlaySettings(
   val titleSizeSp: Float = 16f,                  // 8..28
   val subtitleSizeSp: Float = 16f,               // 8..28 (kept equal for even lines)
   val widthDp: Int = 280,                        // 160..fullDisplayWidthDp
-  val heightDp: Int = 54,                        // 20..300
+  val heightDp: Int = 54,                        // 20..400
   val textAlign: OverlayTextAlign = OverlayTextAlign.LEFT,
   val showStatusDot: Boolean = false,
   val clickThrough: Boolean = false,
@@ -39,9 +36,10 @@ data class OverlaySettings(
   val providerOrder: List<String> = LyricsProvider.DEFAULT_ORDER_KEYS,
   val enabledProviders: Set<String> = LyricsProvider.DEFAULT_ENABLED_KEYS,
   val selectedNotificationPackage: String = "",  // "" = Currently Playing (Auto)
-  val timelineOffsetMs: Long = 0L,               // -15000..+15000
+  val timelineOffsetMs: Long = 0L,               // -20000..+20000
   val syncGlobalOffsetWithLines: Boolean = true,
-  val extraction: MetadataExtractionConfig = MetadataExtractionConfig()
+  val extraction: ExtractionConfig = ExtractionConfig(),
+  val savedRules: List<SavedExtractionRule> = emptyList()
 ) {
   fun orderedProviders(): List<LyricsProvider> = LyricsProvider.normalizeOrder(providerOrder)
 
@@ -76,7 +74,7 @@ data class OverlaySettings(
 
   fun toJsonString(): String {
     val json = JSONObject().apply {
-      put("schemaVersion", 3)
+      put("schemaVersion", 4)
       put("opacityPercent", opacityPercent)
       put("cornerRadiusDp", cornerRadiusDp)
       put("titleSizeSp", titleSizeSp.toDouble())
@@ -97,17 +95,9 @@ data class OverlaySettings(
       put("selectedNotificationPackage", selectedNotificationPackage)
       put("timelineOffsetMs", timelineOffsetMs)
       put("syncGlobalOffsetWithLines", syncGlobalOffsetWithLines)
-      put("extraction", JSONObject().apply {
-        put("mode", extraction.mode.key)
-        put("sourceField", extraction.sourceField.key)
-        put("splitMethod", extraction.splitMethod.key)
-        put("customDelimiter", extraction.customDelimiter)
-        put("splitRegex", extraction.splitRegex)
-        put("fieldOrder", extraction.fieldOrder.key)
-        put("artistSourceField", extraction.artistSourceField.key)
-        put("titleSourceField", extraction.titleSourceField.key)
-        put("artistRegex", extraction.artistRegex)
-        put("titleRegex", extraction.titleRegex)
+      put("extraction", extraction.toJsonObject())
+      put("savedRules", JSONArray().apply {
+        savedRules.forEach { put(it.toJsonObject()) }
       })
     }
     return json.toString(2)
@@ -127,8 +117,8 @@ data class OverlaySettings(
     const val NO_GAP_HEIGHT_THRESHOLD_DP = 46
     const val MIN_LINES = 1
     const val MAX_LINES = 20
-    const val MIN_OFFSET_MS = -15_000L
-    const val MAX_OFFSET_MS = 15_000L
+    const val MIN_OFFSET_MS = -20_000L
+    const val MAX_OFFSET_MS = 20_000L
 
     fun fromJsonString(raw: String, maxWidthDp: Int): Result<OverlaySettings> = runCatching {
       val json = JSONObject(raw)
@@ -141,7 +131,6 @@ data class OverlaySettings(
       val enabledSet = json.optJSONArray("enabledProviders")?.let { arr ->
         (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
       } ?: run {
-        // Backwards compatibility with v1/v2 JSON
         if (json.has("useLrclib") || json.has("useUnison")) {
           buildSet {
             if (json.optBoolean("useLrclib", true)) add(LyricsProvider.LRCLIB.key)
@@ -154,24 +143,12 @@ data class OverlaySettings(
         }
       }
 
-      val extJson = json.optJSONObject("extraction")
-      val extDefaults = defaults.extraction
-      val extraction = if (extJson != null) {
-        MetadataExtractionConfig(
-          mode = ExtractionMode.fromKey(extJson.optString("mode", extDefaults.mode.key)),
-          sourceField = MetadataSourceField.fromKey(extJson.optString("sourceField", extDefaults.sourceField.key)),
-          splitMethod = SplitMethod.fromKey(extJson.optString("splitMethod", extDefaults.splitMethod.key)),
-          customDelimiter = extJson.optString("customDelimiter", extDefaults.customDelimiter),
-          splitRegex = extJson.optString("splitRegex", extDefaults.splitRegex),
-          fieldOrder = FieldOrder.fromKey(extJson.optString("fieldOrder", extDefaults.fieldOrder.key)),
-          artistSourceField = MetadataSourceField.fromKey(extJson.optString("artistSourceField", extDefaults.artistSourceField.key)),
-          titleSourceField = MetadataSourceField.fromKey(extJson.optString("titleSourceField", extDefaults.titleSourceField.key)),
-          artistRegex = extJson.optString("artistRegex", extDefaults.artistRegex),
-          titleRegex = extJson.optString("titleRegex", extDefaults.titleRegex)
-        )
-      } else {
-        extDefaults
-      }
+      val extraction = ExtractionConfig.fromJsonObject(json.optJSONObject("extraction"))
+      val savedRules = json.optJSONArray("savedRules")?.let { arr ->
+        (0 until arr.length()).mapNotNull { idx ->
+          arr.optJSONObject(idx)?.let { SavedExtractionRule.fromJsonObject(it) }
+        }
+      } ?: emptyList()
 
       OverlaySettings(
         opacityPercent = json.optInt("opacityPercent", defaults.opacityPercent),
@@ -194,7 +171,8 @@ data class OverlaySettings(
         selectedNotificationPackage = json.optString("selectedNotificationPackage", defaults.selectedNotificationPackage),
         timelineOffsetMs = json.optLong("timelineOffsetMs", defaults.timelineOffsetMs),
         syncGlobalOffsetWithLines = json.optBoolean("syncGlobalOffsetWithLines", defaults.syncGlobalOffsetWithLines),
-        extraction = extraction
+        extraction = extraction,
+        savedRules = savedRules
       ).clamped(maxWidthDp)
     }
   }

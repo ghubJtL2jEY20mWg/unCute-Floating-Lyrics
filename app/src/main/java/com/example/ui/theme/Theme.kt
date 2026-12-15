@@ -21,6 +21,7 @@ private val FloatingLyricsDarkColorScheme = darkColorScheme(
   onBackground = CrispWhite,
   surface = CarbonSurface,
   onSurface = CrispWhite,
+  surfaceContainerHigh = CarbonContainerHigh,
   surfaceVariant = CarbonElevated,
   onSurfaceVariant = MutedSlate,
   outline = CarbonBorder,

@@ -6,9 +6,13 @@
     <string name="overlay_channel_desc">Keeps the floating lyrics bar active over other apps</string>
     <string name="overlay_notif_title">unCute Floating Lyrics Active</string>
     <string name="overlay_notif_idle">Waiting for a song…</string>
-    <string name="overlay_action_stop">Stop</string>
+    <string name="overlay_action_stop">Hide</string>
+    <string name="overlay_action_exit_app">Exit App</string>
     <string name="overlay_action_toggle_click_through">Click-Through</string>
     <string name="overlay_close_cd">Close floating lyrics overlay</string>
+    <string name="header_hide_overlay">Hide Overlay</string>
+    <string name="header_show_overlay">Show Overlay</string>
+    <string name="header_exit_app">Exit App</string>
 
     <string name="tab_now_playing">Player</string>
     <string name="tab_overlay">Overlay</string>
@@ -87,4 +91,5 @@
     <string name="cd_restore_settings">Import settings from JSON</string>
     <string name="cd_search">Search tracks</string>
     <string name="cd_radio">Internet radio monitor</string>
+    <string name="cd_exit_app">Stop app and remove from memory</string>
 </resources>
