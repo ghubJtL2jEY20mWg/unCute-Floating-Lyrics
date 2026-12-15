@@ -1,0 +1,90 @@
+<resources>
+    <string name="app_name">unCute Floating Lyrics</string>
+    <string name="app_subtitle">Synced lyrics overlay for music &amp; radio</string>
+
+    <string name="overlay_channel_name">unCute Floating Lyrics Overlay</string>
+    <string name="overlay_channel_desc">Keeps the floating lyrics bar active over other apps</string>
+    <string name="overlay_notif_title">unCute Floating Lyrics Active</string>
+    <string name="overlay_notif_idle">Waiting for a song…</string>
+    <string name="overlay_action_stop">Stop</string>
+    <string name="overlay_action_toggle_click_through">Click-Through</string>
+    <string name="overlay_close_cd">Close floating lyrics overlay</string>
+
+    <string name="tab_now_playing">Player</string>
+    <string name="tab_overlay">Overlay</string>
+    <string name="tab_search">Search</string>
+
+    <string name="permission_overlay_title">Display Over Other Apps</string>
+    <string name="permission_overlay_desc">Required to float lyrics on top of players and radio apps.</string>
+    <string name="permission_overlay_grant">Grant Permission</string>
+    <string name="permission_notif_title">Notifications</string>
+    <string name="permission_notif_desc">Required on Android 13+ to show the active overlay service notification.</string>
+    <string name="permission_notif_grant">Allow</string>
+    <string name="permission_listener_title">Notification Access</string>
+    <string name="permission_listener_desc">Required to read currently playing media and select which app notification to sync.</string>
+    <string name="permission_listener_grant">Enable Access</string>
+
+    <string name="notif_source_title">Media Output</string>
+    <string name="notif_source_currently_playing">Currently Playing</string>
+    <string name="notif_source_currently_playing_desc">Automatically follows active media output</string>
+    <string name="notif_source_empty">No active media output detected. Start playing music or radio.</string>
+
+    <string name="overlay_start">Start Floating Overlay</string>
+    <string name="overlay_stop">Stop Floating Overlay</string>
+    <string name="overlay_running">Overlay Running</string>
+    <string name="overlay_stopped">Overlay Stopped</string>
+
+    <string name="source_section_title">Lyrics Sources</string>
+    <string name="source_lrclib">LRCLIB</string>
+    <string name="source_unison">Unison</string>
+
+    <string name="timeline_section_title">Timeline &amp; Offset</string>
+    <string name="timeline_subtitle">Syncs to track duration when available; starts track-change clock when no duration is reported</string>
+    <string name="timeline_offset_label">Timeline Offset</string>
+    <string name="timeline_reset_timer">Restart 0:00</string>
+    <string name="timeline_reset_offset">Reset Offset</string>
+
+    <string name="overlay_config_title">Overlay Appearance</string>
+    <string name="config_lines_displayed">Lines Displayed</string>
+    <string name="config_click_through">Click-Through Mode</string>
+    <string name="config_click_through_desc">Touches pass through to apps underneath; hides × button</string>
+    <string name="config_title_size">Text Size</string>
+    <string name="config_subtitle_size">Subtitle Size</string>
+    <string name="config_window_width">Window Width</string>
+    <string name="config_window_height">Window Height</string>
+    <string name="config_bg_opacity">Background Opacity</string>
+    <string name="config_corner_radius">Corner Roundness</string>
+    <string name="config_text_align">Text Alignment</string>
+    <string name="config_align_left">Left</string>
+    <string name="config_align_center">Center</string>
+    <string name="config_align_right">Right</string>
+    <string name="config_status_dot">Status Indicator Dot</string>
+    <string name="config_center_horizontally">Center Horizontally</string>
+    <string name="config_save_settings">Save Settings</string>
+    <string name="config_restore_settings">Restore Settings</string>
+
+    <string name="search_title">Search Lyrics</string>
+    <string name="search_track_hint">Track title</string>
+    <string name="search_artist_hint">Artist name (optional)</string>
+    <string name="search_action">Search</string>
+    <string name="search_empty_hint">Edit Artist or Title and search LRCLIB, Unison, lrcmux, and Karalyr.</string>
+
+    <string name="radio_title">Internet Radio ICY Monitor</string>
+    <string name="radio_desc">Connect to a Shoutcast / Icecast stream URL to detect song changes automatically and reset the lyrics clock at 0:00.</string>
+    <string name="radio_url_hint">https://stream.example.com/radio</string>
+    <string name="radio_connect">Monitor Stream</string>
+    <string name="radio_disconnect">Disconnect</string>
+    <string name="radio_broadcast_note">Also listens for standard Android media player broadcasts (Spotify Device Broadcast, Poweramp, AIMP, Musicolet, VLC) and Share Sheet text.</string>
+
+    <string name="cd_play_pause">Toggle play or pause</string>
+    <string name="cd_restart_timer">Restart song clock to zero</string>
+    <string name="cd_overlay_icon">Floating overlay toggle</string>
+    <string name="cd_align_left">Align left</string>
+    <string name="cd_align_center">Align center</string>
+    <string name="cd_align_right">Align right</string>
+    <string name="cd_center_horiz">Center overlay horizontally</string>
+    <string name="cd_save_settings">Export settings as JSON</string>
+    <string name="cd_restore_settings">Import settings from JSON</string>
+    <string name="cd_search">Search tracks</string>
+    <string name="cd_radio">Internet radio monitor</string>
+</resources>

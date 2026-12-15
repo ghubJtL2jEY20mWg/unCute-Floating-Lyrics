@@ -1,0 +1,6 @@
+{
+  "name": "unCute Floating Lyrics",
+  "description": "Lightweight floating synchronized lyrics overlay for music and internet radio, powered by LRCLIB and Unison / Better Lyrics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
