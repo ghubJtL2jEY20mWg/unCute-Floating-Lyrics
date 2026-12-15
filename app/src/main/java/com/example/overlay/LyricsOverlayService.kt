@@ -458,10 +458,10 @@ class LyricsOverlayService : Service() {
     )
 
     // 1. Background: pure black (#000000) with configurable opacity (5%..100%)
-    //    + subtle 1dp white border scaling softly with opacity + configurable corner roundness (0..28dp)
+    //    + 1dp white (#FFFFFF) border at 35% of background opacity (clamped 24..96 / 255) + corner roundness (0..28dp)
     val opacityFraction = settings.opacityPercent / 100f
     val bgAlpha = (opacityFraction * 255f).roundToInt().coerceIn(13, 255)
-    val borderAlpha = (opacityFraction * 0.28f * 255f).roundToInt().coerceIn(10, 72)
+    val borderAlpha = (opacityFraction * 0.35f * 255f).roundToInt().coerceIn(24, 96)
     val bgDrawable = GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
       setColor(Color.argb(bgAlpha, 0, 0, 0))
