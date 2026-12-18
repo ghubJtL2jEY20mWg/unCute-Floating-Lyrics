@@ -101,7 +101,16 @@ class LyricsRepository(
     ).results
   }
 
-  // ---- 2. Unison / Better Lyrics ----
+  // ---- 2. Unison (unison.betterlyrics.org) + Better Lyrics fallback ----
+
+  private fun unisonCandidateBases(): List<String> {
+    val cached = resolvedUnisonBase
+    return if (cached != null) {
+      listOf(cached) + UNISON_BASE_URLS.filterNot { it == cached }
+    } else {
+      UNISON_BASE_URLS
+    }
+  }
 
   private fun fetchFromUnison(
     title: String,
@@ -109,7 +118,201 @@ class LyricsRepository(
     album: String,
     durationSec: Double?
   ): LyricsResult? {
-    val betterUrl = "https://api.betterlyrics.org/getLyrics".toHttpUrl().newBuilder()
+    var plainFallback: LyricsResult? = null
+
+    // 1. Primary Unison metadata lookup: GET /lyrics?song=...&artist=...
+    if (title.isNotBlank() && artist.isNotBlank()) {
+      fetchDirectFromUnisonHosts(title, artist)?.let { direct ->
+        if (direct.isSynced) return direct
+        plainFallback = direct
+      }
+    }
+
+    // 2. Unison search endpoint: GET /lyrics/search?q=... (hydrating /lyrics/:id if search omits inline lyrics)
+    val query = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
+    if (query.isNotBlank()) {
+      val searchResults = searchUnisonDirect(
+        query = query,
+        fallbackTitle = title,
+        fallbackArtist = artist,
+        maxHydrate = 3
+      )
+      val synced = searchResults.filter { it.isSynced }
+      if (synced.isNotEmpty()) {
+        return if (durationSec != null && durationSec > 0) {
+          synced.minByOrNull { r -> abs((r.durationSec ?: durationSec) - durationSec) }
+        } else {
+          synced.first()
+        }
+      }
+      if (plainFallback == null) {
+        plainFallback = searchResults.firstOrNull()
+      }
+    }
+
+    // 3. Secondary fallback: Better Lyrics API (cached hits are keyless; uncached paths may return 401 without X-API-Key)
+    fetchFromBetterLyricsApi(title, artist, album, durationSec)?.let { better ->
+      if (better.isSynced) return better
+      if (plainFallback == null) plainFallback = better
+    }
+
+    return plainFallback
+  }
+
+  private fun searchUnison(title: String, artist: String): List<LyricsResult> {
+    val results = mutableListOf<LyricsResult>()
+
+    if (title.isNotBlank() && artist.isNotBlank()) {
+      fetchDirectFromUnisonHosts(title, artist)?.let { results.add(it) }
+    }
+
+    val query = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
+    if (query.isNotBlank()) {
+      results.addAll(
+        searchUnisonDirect(
+          query = query,
+          fallbackTitle = title,
+          fallbackArtist = artist,
+          maxHydrate = 5
+        )
+      )
+    }
+
+    if (results.isEmpty() && title.isNotBlank()) {
+      fetchFromBetterLyricsApi(title, artist, album = "", durationSec = null)?.let { results.add(it) }
+    }
+
+    return results.distinctBy { "${it.trackName.lowercase()}|${it.artistName.lowercase()}|${it.lines.size}" }
+  }
+
+  private fun fetchDirectFromUnisonHosts(title: String, artist: String): LyricsResult? {
+    for (baseUrl in unisonCandidateBases()) {
+      val url = "$baseUrl/lyrics".toHttpUrl().newBuilder()
+        .addQueryParameter("song", title)
+        .addQueryParameter("artist", artist)
+        .build()
+
+      val resp = executeGetWithStatus(url.toString())
+      if (resp.isSuccess) {
+        resolvedUnisonBase = baseUrl
+        parseUnisonPayload(resp.body!!, title, artist)?.let { return it }
+        return null
+      }
+      if (resp.statusCode == 404 && resp.body?.contains("\"success\"", ignoreCase = true) == true) {
+        resolvedUnisonBase = baseUrl
+        return null
+      }
+    }
+    return null
+  }
+
+  private fun searchUnisonDirect(
+    query: String,
+    fallbackTitle: String = "",
+    fallbackArtist: String = "",
+    maxHydrate: Int = 3
+  ): List<LyricsResult> {
+    for (baseUrl in unisonCandidateBases()) {
+      val url = "$baseUrl/lyrics/search".toHttpUrl().newBuilder()
+        .addQueryParameter("q", query)
+        .build()
+
+      val resp = executeGetWithStatus(url.toString())
+      if (!resp.isSuccess) continue
+
+      resolvedUnisonBase = baseUrl
+      val parsed = parseUnisonSearchBody(
+        baseUrl = baseUrl,
+        body = resp.body!!,
+        fallbackTitle = fallbackTitle,
+        fallbackArtist = fallbackArtist,
+        maxHydrate = maxHydrate
+      )
+      return parsed
+    }
+    return emptyList()
+  }
+
+  internal fun parseUnisonSearchBody(
+    baseUrl: String,
+    body: String,
+    fallbackTitle: String = "",
+    fallbackArtist: String = "",
+    maxHydrate: Int = 3
+  ): List<LyricsResult> {
+    val results = mutableListOf<LyricsResult>()
+    var hydratedCount = 0
+
+    runCatching {
+      val trimmed = body.trim()
+      val items = mutableListOf<JSONObject>()
+      if (trimmed.startsWith("[")) {
+        val arr = JSONArray(trimmed)
+        for (i in 0 until arr.length()) {
+          arr.optJSONObject(i)?.let { items.add(it) }
+        }
+      } else if (trimmed.startsWith("{")) {
+        val root = JSONObject(trimmed)
+        if (root.has("success") && !root.optBoolean("success", true)) {
+          return emptyList()
+        }
+        val dataObj = root.optJSONObject("data")
+        val dataArr = root.optJSONArray("data")
+          ?: dataObj?.optJSONArray("results")
+          ?: dataObj?.optJSONArray("items")
+          ?: root.optJSONArray("results")
+          ?: root.optJSONArray("items")
+        if (dataArr != null) {
+          for (i in 0 until dataArr.length()) {
+            dataArr.optJSONObject(i)?.let { items.add(it) }
+          }
+        } else if (dataObj != null) {
+          items.add(dataObj)
+        } else {
+          items.add(root)
+        }
+      }
+
+      for (item in items) {
+        val direct = parseUnisonRecord(item, fallbackTitle, fallbackArtist)
+        if (direct != null) {
+          results.add(direct)
+        } else if (hydratedCount < maxHydrate) {
+          val id = item.optString("id", "").takeIf { it.isNotBlank() && it != "null" }
+          if (id != null) {
+            hydratedCount++
+            val itemTitle = item.optString("song", item.optString("trackName", item.optString("title", fallbackTitle)))
+            val itemArtist = item.optString("artist", item.optString("artistName", fallbackArtist))
+            fetchUnisonById(baseUrl, id, itemTitle, itemArtist)?.let { results.add(it) }
+          }
+        }
+      }
+    }
+    return results
+  }
+
+  private fun fetchUnisonById(
+    baseUrl: String,
+    id: String,
+    fallbackTitle: String,
+    fallbackArtist: String
+  ): LyricsResult? {
+    val url = "$baseUrl/lyrics".toHttpUrl().newBuilder()
+      .addPathSegment(id)
+      .build()
+    val resp = executeGetWithStatus(url.toString())
+    if (!resp.isSuccess) return null
+    return parseUnisonPayload(resp.body!!, fallbackTitle, fallbackArtist)
+  }
+
+  private fun fetchFromBetterLyricsApi(
+    title: String,
+    artist: String,
+    album: String,
+    durationSec: Double?
+  ): LyricsResult? {
+    if (title.isBlank()) return null
+    val betterUrl = BETTER_LYRICS_GET_URL.toHttpUrl().newBuilder()
       .addQueryParameter("s", title)
       .apply {
         if (artist.isNotBlank()) addQueryParameter("a", artist)
@@ -120,100 +323,54 @@ class LyricsRepository(
       }
       .build()
 
-    executeGet(betterUrl.toString())?.let { body ->
-      parseUnisonPayload(body, title, artist)?.let { return it }
-    }
-
-    val searchResults = searchUnisonDirect(listOf(artist, title).filter { it.isNotBlank() }.joinToString(" "))
-    val synced = searchResults.filter { it.isSynced }
-    if (synced.isNotEmpty()) {
-      return if (durationSec != null && durationSec > 0) {
-        synced.minByOrNull { r -> abs((r.durationSec ?: durationSec) - durationSec) }
-      } else {
-        synced.first()
-      }
-    }
-    return searchResults.firstOrNull()
+    val resp = executeGetWithStatus(betterUrl.toString())
+    if (!resp.isSuccess) return null
+    return parseUnisonPayload(resp.body!!, title, artist)
   }
 
-  private fun searchUnison(title: String, artist: String): List<LyricsResult> {
-    val results = mutableListOf<LyricsResult>()
-    if (title.isNotBlank()) {
-      val betterUrl = "https://api.betterlyrics.org/getLyrics".toHttpUrl().newBuilder()
-        .addQueryParameter("s", title)
-        .apply { if (artist.isNotBlank()) addQueryParameter("a", artist) }
-        .build()
-      executeGet(betterUrl.toString())?.let { body ->
-        parseUnisonPayload(body, title, artist)?.let { results.add(it) }
-      }
-    }
-
-    val query = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
-    if (query.isNotBlank()) {
-      results.addAll(searchUnisonDirect(query))
-    }
-
-    return results.distinctBy { "${it.trackName.lowercase()}|${it.artistName.lowercase()}|${it.lines.size}" }
-  }
-
-  private fun searchUnisonDirect(query: String): List<LyricsResult> {
-    val url = "https://unison.boidu.dev/lyrics/search".toHttpUrl().newBuilder()
-      .addQueryParameter("q", query)
-      .build()
-
-    val body = executeGet(url.toString()) ?: return emptyList()
-    val results = mutableListOf<LyricsResult>()
-
-    runCatching {
-      val trimmed = body.trim()
-      if (trimmed.startsWith("[")) {
-        val arr = JSONArray(trimmed)
-        for (i in 0 until arr.length()) {
-          arr.optJSONObject(i)?.let { item ->
-            parseUnisonRecord(item, "", "")?.let { results.add(it) }
-          }
-        }
-      } else if (trimmed.startsWith("{")) {
-        val root = JSONObject(trimmed)
-        val dataArr = root.optJSONArray("data") ?: root.optJSONArray("results")
-        if (dataArr != null) {
-          for (i in 0 until dataArr.length()) {
-            dataArr.optJSONObject(i)?.let { item ->
-              parseUnisonRecord(item, "", "")?.let { results.add(it) }
-            }
-          }
-        } else {
-          parseUnisonPayload(trimmed, "", "")?.let { results.add(it) }
-        }
-      }
-    }
-    return results
-  }
-
-  private fun parseUnisonPayload(
+  internal fun parseUnisonPayload(
     body: String,
     fallbackTitle: String,
     fallbackArtist: String
   ): LyricsResult? {
-    val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
+    val trimmed = body.trim()
+    if (trimmed.isEmpty()) return null
+
+    // Some Better Lyrics endpoints return raw TTML XML directly instead of JSON
+    if (trimmed.startsWith("<")) {
+      val ttmlLines = LyricsParser.parseTtml(trimmed)
+      if (ttmlLines.isEmpty()) return null
+      return LyricsResult(
+        id = "unison_xml_${System.nanoTime()}",
+        trackName = fallbackTitle.ifBlank { "Unknown Track" },
+        artistName = fallbackArtist,
+        albumName = "",
+        durationSec = null,
+        provider = LyricsProvider.UNISON,
+        isSynced = true,
+        lines = ttmlLines
+      )
+    }
+
+    val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
     if (root.has("success") && !root.optBoolean("success", true)) return null
     val dataObj = root.optJSONObject("data") ?: root
     return parseUnisonRecord(dataObj, fallbackTitle, fallbackArtist)
   }
 
-  private fun parseUnisonRecord(
+  internal fun parseUnisonRecord(
     obj: JSONObject,
     fallbackTitle: String,
     fallbackArtist: String
   ): LyricsResult? {
-    val rawLyrics = obj.optString("lyrics", "")
-      .ifBlank { obj.optString("ttml", "") }
-      .ifBlank { obj.optString("syncedLyrics", "") }
-      .ifBlank { obj.optString("lrc", "") }
-    if (rawLyrics.isBlank() || rawLyrics == "null") return null
+    val rawLyrics = listOf("lyrics", "ttml", "syncedLyrics", "lrc", "plainLyrics", "plain")
+      .firstNotNullOfOrNull { key ->
+        obj.optString(key, "").takeIf { it.isNotBlank() && it != "null" }
+      } ?: return null
 
     val format = obj.optString("format", "").lowercase()
     val duration = obj.optDouble("duration", Double.NaN).takeIf { !it.isNaN() && it > 0 }
+      ?: obj.optDouble("durationMs", Double.NaN).takeIf { !it.isNaN() && it > 0 }?.div(1000.0)
 
     val parsedLines: List<LyricLine>
     val isSynced: Boolean
@@ -249,11 +406,18 @@ class LyricsRepository(
 
     if (parsedLines.isEmpty()) return null
 
-    val songTitle = obj.optString("song", obj.optString("trackName", obj.optString("title", fallbackTitle)))
-      .ifBlank { fallbackTitle.ifBlank { "Unknown Track" } }
-    val artistName = obj.optString("artist", obj.optString("artistName", fallbackArtist))
-      .ifBlank { fallbackArtist }
-    val albumName = obj.optString("album", obj.optString("albumName", ""))
+    val songTitle = listOf("song", "trackName", "title")
+      .firstNotNullOfOrNull { key ->
+        obj.optString(key, "").takeIf { it.isNotBlank() && it != "null" }
+      } ?: fallbackTitle.ifBlank { "Unknown Track" }
+    val artistName = listOf("artist", "artistName")
+      .firstNotNullOfOrNull { key ->
+        obj.optString(key, "").takeIf { it.isNotBlank() && it != "null" }
+      } ?: fallbackArtist
+    val albumName = listOf("album", "albumName")
+      .firstNotNullOfOrNull { key ->
+        obj.optString(key, "").takeIf { it.isNotBlank() && it != "null" }
+      }.orEmpty()
 
     return LyricsResult(
       id = "unison_${obj.optString("id", System.nanoTime().toString())}",
@@ -598,6 +762,16 @@ class LyricsRepository(
 
   companion object {
     private const val USER_AGENT = "unCuteFloatingLyrics/1.0 (Android; https://github.com/uncute/floating-lyrics)"
+
+    private const val BETTER_LYRICS_GET_URL = "https://api.betterlyrics.org/getLyrics"
+
+    internal val UNISON_BASE_URLS = listOf(
+      "https://unison.betterlyrics.org",
+      "https://unison.boidu.dev"
+    )
+
+    @Volatile
+    private var resolvedUnisonBase: String? = null
 
     internal val LRCMUX_COMPAT_BASE_URLS = listOf(
       "https://api.lrcmux.dev/compat/lrclib",

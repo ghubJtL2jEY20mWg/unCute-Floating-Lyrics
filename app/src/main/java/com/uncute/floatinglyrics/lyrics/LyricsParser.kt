@@ -68,6 +68,7 @@ object LyricsParser {
               inParagraph = true
               textBuffer.setLength(0)
               val beginAttr = parser.getAttributeValue(null, "begin")
+                ?: parser.getAttributeValue(null, "ttml:begin")
               currentBeginMs = parseTtmlTimestamp(beginAttr)
             } else if (inParagraph && tagName == "br") {
               if (textBuffer.isNotEmpty() && !textBuffer.endsWith(" ")) {

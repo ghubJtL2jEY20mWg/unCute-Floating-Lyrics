@@ -334,6 +334,10 @@ class ExampleUnitTest {
       custom
     )
     assertTrue(LyricsRepository.LRCMUX_COMPAT_BASE_URLS.first() == "https://api.lrcmux.dev/compat/lrclib")
+    assertEquals(
+      listOf("https://unison.betterlyrics.org", "https://unison.boidu.dev"),
+      LyricsRepository.UNISON_BASE_URLS
+    )
   }
 
   @Test
