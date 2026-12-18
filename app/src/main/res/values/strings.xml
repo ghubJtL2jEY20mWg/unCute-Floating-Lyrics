@@ -51,7 +51,7 @@
     <string name="overlay_config_title">Overlay Appearance</string>
     <string name="config_lines_displayed">Lines Displayed</string>
     <string name="config_click_through">Click-Through Mode</string>
-    <string name="config_click_through_desc">Touches pass through to apps underneath; hides × button</string>
+    <string name="config_show_title_artist_first_line">Title - Artist as First Line</string>
     <string name="config_title_size">Text Size</string>
     <string name="config_subtitle_size">Subtitle Size</string>
     <string name="config_window_width">Window Width</string>
@@ -71,7 +71,7 @@
     <string name="search_track_hint">Track title</string>
     <string name="search_artist_hint">Artist name (optional)</string>
     <string name="search_action">Search</string>
-    <string name="search_empty_hint">Edit Artist or Title and search LRCLIB, Unison, lrcmux, and Karalyr.</string>
+    <string name="search_empty_hint">Edit Artist or Title and search LRCLIB, Unison, and lrcmux.</string>
 
     <string name="radio_title">Internet Radio ICY Monitor</string>
     <string name="radio_desc">Connect to a Shoutcast / Icecast stream URL to detect song changes automatically and reset the lyrics clock at 0:00.</string>
@@ -81,6 +81,9 @@
     <string name="radio_broadcast_note">Also listens for standard Android media player broadcasts (Spotify Device Broadcast, Poweramp, AIMP, Musicolet, VLC) and Share Sheet text.</string>
 
     <string name="cd_play_pause">Toggle play or pause</string>
+    <string name="cd_stop_playback">Stop playback</string>
+    <string name="cd_previous_track">Previous track</string>
+    <string name="cd_next_track">Next track</string>
     <string name="cd_restart_timer">Restart song clock to zero</string>
     <string name="cd_overlay_icon">Floating overlay toggle</string>
     <string name="cd_align_left">Align left</string>

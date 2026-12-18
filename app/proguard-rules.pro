@@ -7,6 +7,6 @@
 -dontwarn kotlin.annotations.**
 
 # Keep custom Android Views and services
--keep class com.example.overlay.OutlinedTextView { *; }
--keep class com.example.overlay.LyricsOverlayService { *; }
--keep class com.example.media.LyricsNotificationListener { *; }
+-keep class com.uncute.floatinglyrics.overlay.OutlinedTextView { *; }
+-keep class com.uncute.floatinglyrics.overlay.LyricsOverlayService { *; }
+-keep class com.uncute.floatinglyrics.media.LyricsNotificationListener { *; }
