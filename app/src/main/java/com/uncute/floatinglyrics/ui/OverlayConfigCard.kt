@@ -82,8 +82,8 @@ fun OverlayConfigCard(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(7.dp)
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -98,13 +98,13 @@ fun OverlayConfigCard(
         if (clamped.isHorizontallyCentered) {
           Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(999.dp)
+            shape = RoundedCornerShape(6.dp)
           ) {
             Text(
               text = "CENTERED",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
           }
         }
@@ -116,7 +116,7 @@ fun OverlayConfigCard(
           .fillMaxWidth()
           .background(
             color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(9.dp)
           )
           .padding(horizontal = 10.dp, vertical = 6.dp)
           .testTag("overlay_metrics_bar")
@@ -268,7 +268,7 @@ fun OverlayConfigCard(
           onClick = onSaveSettings,
           modifier = Modifier
             .weight(1f)
-            .height(38.dp)
+            .height(36.dp)
             .testTag("save_settings_button"),
           shape = RoundedCornerShape(9.dp),
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -295,7 +295,7 @@ fun OverlayConfigCard(
           onClick = onRestoreSettings,
           modifier = Modifier
             .weight(1f)
-            .height(38.dp)
+            .height(36.dp)
             .testTag("restore_settings_button"),
           shape = RoundedCornerShape(9.dp),
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -377,7 +377,7 @@ private fun AlignOptionButton(
   FilledTonalButton(
     onClick = onClick,
     modifier = modifier.height(34.dp),
-    shape = RoundedCornerShape(8.dp),
+    shape = RoundedCornerShape(9.dp),
     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
     colors = ButtonDefaults.filledTonalButtonColors(
       containerColor = if (selected) {

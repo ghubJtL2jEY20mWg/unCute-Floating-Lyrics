@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,8 +47,8 @@ fun LyricsSourcesCard(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp)
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -75,7 +75,7 @@ fun LyricsSourcesCard(
         Surface(
           modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .heightIn(min = 40.dp)
             .alpha(if (enabled) 1f else 0.55f)
             .clickable { onToggleProvider(provider) }
             .testTag("source_row_${provider.key}"),
@@ -99,7 +99,7 @@ fun LyricsSourcesCard(
           ) {
             Surface(
               color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-              shape = RoundedCornerShape(5.dp)
+              shape = RoundedCornerShape(6.dp)
             ) {
               Box(
                 contentAlignment = Alignment.Center,
@@ -140,9 +140,7 @@ fun LyricsSourcesCard(
             IconButton(
               onClick = { onMoveProvider(provider, -1) },
               enabled = canMoveUp,
-              modifier = Modifier
-                .size(30.dp)
-                .testTag("source_up_${provider.key}")
+              modifier = Modifier.testTag("source_up_${provider.key}")
             ) {
               Icon(
                 painter = painterResource(R.drawable.ic_arrow_up),
@@ -155,9 +153,7 @@ fun LyricsSourcesCard(
             IconButton(
               onClick = { onMoveProvider(provider, 1) },
               enabled = canMoveDown,
-              modifier = Modifier
-                .size(30.dp)
-                .testTag("source_down_${provider.key}")
+              modifier = Modifier.testTag("source_down_${provider.key}")
             ) {
               Icon(
                 painter = painterResource(R.drawable.ic_arrow_down),

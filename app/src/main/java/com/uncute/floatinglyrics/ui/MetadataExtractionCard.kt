@@ -49,11 +49,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.uncute.floatinglyrics.R
 import com.uncute.floatinglyrics.lyrics.ExtractionConfig
 import com.uncute.floatinglyrics.lyrics.ExtractionMode
@@ -63,7 +61,6 @@ import com.uncute.floatinglyrics.lyrics.MetadataField
 import com.uncute.floatinglyrics.lyrics.RawMetadataBundle
 import com.uncute.floatinglyrics.lyrics.SavedExtractionRule
 import com.uncute.floatinglyrics.lyrics.SplitMethod
-import com.uncute.floatinglyrics.ui.theme.RobotoFontFamily
 
 @Composable
 fun MetadataExtractionCard(
@@ -95,10 +92,9 @@ fun MetadataExtractionCard(
     modifier = modifier
       .fillMaxWidth()
       .testTag("metadata_extraction_card"),
-    shape = RoundedCornerShape(22.dp),
-    colors = CardDefaults.cardColors(
-      containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    )
+    shape = RoundedCornerShape(14.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
   ) {
     Column(
       modifier = Modifier
@@ -106,14 +102,44 @@ fun MetadataExtractionCard(
         .padding(horizontal = 12.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+      // Uniform Card Header
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "Extraction Controls",
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSurface
+        )
+
+        if (headerBadgeText != null) {
+          Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer
+          ) {
+            Text(
+              text = headerBadgeText,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.secondary,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+          }
+        }
+      }
+
       // --- SECTION A: 4-ROW READ-ONLY METADATA TABLE ---
       Surface(
         modifier = Modifier
           .fillMaxWidth()
           .testTag("metadata_preview_table"),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        shape = RoundedCornerShape(9.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
       ) {
         Column(modifier = Modifier.fillMaxWidth()) {
           MetadataTableRow(
@@ -121,19 +147,19 @@ fun MetadataExtractionCard(
             value = extractionResult.cleanTitle,
             activeRoleLabel = null
           )
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
           MetadataTableRow(
             label = "Clean Artist",
             value = extractionResult.cleanArtist,
             activeRoleLabel = null
           )
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
           MetadataTableRow(
             label = "Raw Title",
             value = rawBundle.rawTitle,
             activeRoleLabel = titleRole
           )
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
           MetadataTableRow(
             label = "Raw Artist",
             value = rawBundle.rawText,
@@ -147,10 +173,11 @@ fun MetadataExtractionCard(
         onClick = { showSaveRuleDialog = true },
         modifier = Modifier
           .fillMaxWidth()
-          .height(38.dp)
+          .height(36.dp)
           .testTag("save_extraction_rule_button"),
-        shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
       ) {
         Icon(
           painter = painterResource(R.drawable.ic_bookmark_add),
@@ -160,6 +187,7 @@ fun MetadataExtractionCard(
         Spacer(modifier = Modifier.width(5.dp))
         Text(
           text = "Save Rule",
+          style = MaterialTheme.typography.labelLarge,
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis
@@ -167,66 +195,20 @@ fun MetadataExtractionCard(
       }
 
       // --- HORIZONTAL DIVIDER ---
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
       // --- SECTION C: EXTRACTION CONTROLS ---
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        // 1. Section Header
-        Row(
+
+        // 2. Compact Chip Rows (inline labels + tightened vertical overlap over FilterChip air)
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+          verticalArrangement = Arrangement.spacedBy((-10).dp)
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-              painter = painterResource(R.drawable.ic_tune),
-              contentDescription = "Extraction Controls",
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "EXTRACTION CONTROLS",
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp
-              ),
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-          }
-
-          if (headerBadgeText != null) {
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = MaterialTheme.colorScheme.secondaryContainer
-            ) {
-              Text(
-                text = headerBadgeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-              )
-            }
-          }
-        }
-
-        // 2. Extraction Mode (always visible)
-        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-          Text(
-            text = "Extraction Mode",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-          )
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
+          InlineChipControlRow(label = "Mode") {
             CompactFilterChip(
               label = ExtractionMode.OFF.displayLabel,
               selected = config.mode == ExtractionMode.OFF,
@@ -248,86 +230,84 @@ fun MetadataExtractionCard(
               selected = config.mode == ExtractionMode.FIELD_REGEX,
               onClick = { onConfigChanged(config.copy(mode = ExtractionMode.FIELD_REGEX)) },
               modifier = Modifier
-                .weight(1.48f)
+                .weight(1.42f)
                 .testTag("extract_mode_field_regex")
             )
           }
+
+          if (config.mode == ExtractionMode.EASY_SPLIT) {
+            InlineChipControlRow(label = "Source") {
+              CompactFilterChip(
+                label = "Title",
+                selected = config.sourceField == MetadataField.TITLE,
+                onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TITLE)) },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("extract_source_title")
+              )
+              CompactFilterChip(
+                label = "Artist",
+                selected = config.sourceField == MetadataField.TEXT,
+                onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TEXT)) },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("extract_source_text")
+              )
+            }
+
+            InlineChipControlRow(label = "Split") {
+              CompactFilterChip(
+                label = SplitMethod.AUTO.displayLabel,
+                selected = config.splitMethod == SplitMethod.AUTO,
+                onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.AUTO)) },
+                modifier = Modifier
+                  .weight(0.85f)
+                  .testTag("extract_split_auto")
+              )
+              CompactFilterChip(
+                label = SplitMethod.CUSTOM_DELIMITER.displayLabel,
+                selected = config.splitMethod == SplitMethod.CUSTOM_DELIMITER,
+                onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.CUSTOM_DELIMITER)) },
+                modifier = Modifier
+                  .weight(1.2f)
+                  .testTag("extract_split_custom_delimiter")
+              )
+              CompactFilterChip(
+                label = SplitMethod.REGEX.displayLabel,
+                selected = config.splitMethod == SplitMethod.REGEX,
+                onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.REGEX)) },
+                modifier = Modifier
+                  .weight(0.95f)
+                  .testTag("extract_split_regex")
+              )
+            }
+
+            InlineChipControlRow(label = "Order") {
+              CompactFilterChip(
+                label = FieldOrder.ARTIST_TITLE.displayLabel,
+                selected = config.fieldOrder == FieldOrder.ARTIST_TITLE,
+                onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.ARTIST_TITLE)) },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("extract_order_artist_title")
+              )
+              CompactFilterChip(
+                label = FieldOrder.TITLE_ARTIST.displayLabel,
+                selected = config.fieldOrder == FieldOrder.TITLE_ARTIST,
+                onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.TITLE_ARTIST)) },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("extract_order_title_artist")
+              )
+            }
+          }
         }
 
-        // 3. Mode-Dependent Content
+        // 3. Mode-Dependent Inputs / Regex Panels
         when (config.mode) {
           ExtractionMode.OFF -> Unit
 
           ExtractionMode.EASY_SPLIT -> {
-            // Source Field
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-              Text(
-                text = "Source Field",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-              ) {
-                CompactFilterChip(
-                  label = "Title",
-                  selected = config.sourceField == MetadataField.TITLE,
-                  onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TITLE)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_source_title")
-                )
-                CompactFilterChip(
-                  label = "Artist",
-                  selected = config.sourceField == MetadataField.TEXT,
-                  onClick = { onConfigChanged(config.copy(sourceField = MetadataField.TEXT)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_source_text")
-                )
-              }
-            }
-
-            // Split Method
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-              Text(
-                text = "Split Method",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-              ) {
-                CompactFilterChip(
-                  label = SplitMethod.AUTO.displayLabel,
-                  selected = config.splitMethod == SplitMethod.AUTO,
-                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.AUTO)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_split_auto")
-                )
-                CompactFilterChip(
-                  label = SplitMethod.CUSTOM_DELIMITER.displayLabel,
-                  selected = config.splitMethod == SplitMethod.CUSTOM_DELIMITER,
-                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.CUSTOM_DELIMITER)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_split_custom_delimiter")
-                )
-                CompactFilterChip(
-                  label = SplitMethod.REGEX.displayLabel,
-                  selected = config.splitMethod == SplitMethod.REGEX,
-                  onClick = { onConfigChanged(config.copy(splitMethod = SplitMethod.REGEX)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_split_regex")
-                )
-              }
-            }
-
-            // Conditional input (AnimatedVisibility)
             AnimatedVisibility(visible = config.splitMethod == SplitMethod.CUSTOM_DELIMITER) {
               CompactTextField(
                 label = "Custom Delimiter",
@@ -339,7 +319,7 @@ fun MetadataExtractionCard(
             }
 
             AnimatedVisibility(visible = config.splitMethod == SplitMethod.REGEX) {
-              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 CompactTextField(
                   label = "Regex with 2 Capture Groups",
                   value = config.regexPattern,
@@ -351,40 +331,10 @@ fun MetadataExtractionCard(
                 if (extractionResult.regexError != null) {
                   Text(
                     text = extractionResult.regexError,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                   )
                 }
-              }
-            }
-
-            // Field Order
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-              Text(
-                text = "Field Order",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-              ) {
-                CompactFilterChip(
-                  label = FieldOrder.ARTIST_TITLE.displayLabel,
-                  selected = config.fieldOrder == FieldOrder.ARTIST_TITLE,
-                  onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.ARTIST_TITLE)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_order_artist_title")
-                )
-                CompactFilterChip(
-                  label = FieldOrder.TITLE_ARTIST.displayLabel,
-                  selected = config.fieldOrder == FieldOrder.TITLE_ARTIST,
-                  onClick = { onConfigChanged(config.copy(fieldOrder = FieldOrder.TITLE_ARTIST)) },
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("extract_order_title_artist")
-                )
               }
             }
           }
@@ -393,23 +343,19 @@ fun MetadataExtractionCard(
             // Artist Sub-Card
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(16.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+              shape = RoundedCornerShape(9.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                  .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
               ) {
-                Text(
-                  text = "Artist Source Field",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.secondary
-                )
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                InlineChipControlRow(
+                  label = "Artist Src",
+                  labelColor = MaterialTheme.colorScheme.secondary
                 ) {
                   CompactFilterChip(
                     label = "Title",
@@ -439,7 +385,7 @@ fun MetadataExtractionCard(
                 if (extractionResult.artistRegexError != null) {
                   Text(
                     text = extractionResult.artistRegexError,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                   )
                 }
@@ -449,23 +395,19 @@ fun MetadataExtractionCard(
             // Title Sub-Card
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(16.dp),
-              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+              shape = RoundedCornerShape(9.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
                   .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
               ) {
-                Text(
-                  text = "Title Source Field",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.primary
-                )
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                InlineChipControlRow(
+                  label = "Title Src",
+                  labelColor = MaterialTheme.colorScheme.primary
                 ) {
                   CompactFilterChip(
                     label = "Title",
@@ -495,7 +437,7 @@ fun MetadataExtractionCard(
                 if (extractionResult.titleRegexError != null) {
                   Text(
                     text = extractionResult.titleRegexError,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                   )
                 }
@@ -506,10 +448,10 @@ fun MetadataExtractionCard(
 
         // 4. Cleanup Toggles (visible whenever mode != OFF)
         if (config.mode != ExtractionMode.OFF) {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
           Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
           ) {
             ToggleSwitchRow(
               title = "Strip \"Now Playing:\" prefixes",
@@ -570,8 +512,8 @@ private fun MetadataTableRow(
           Modifier
         }
       )
-      .padding(horizontal = 10.dp, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+      .padding(horizontal = 10.dp, vertical = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     Column(
@@ -580,9 +522,7 @@ private fun MetadataTableRow(
     ) {
       Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall.copy(
-          fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Medium
-        ),
+        style = MaterialTheme.typography.labelMedium,
         color = if (isHighlighted) {
           MaterialTheme.colorScheme.secondary
         } else {
@@ -594,10 +534,7 @@ private fun MetadataTableRow(
       if (activeRoleLabel != null) {
         Text(
           text = activeRoleLabel,
-          fontFamily = RobotoFontFamily,
-          fontSize = 10.sp,
-          lineHeight = 12.sp,
-          fontWeight = FontWeight.Bold,
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.secondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
@@ -608,9 +545,7 @@ private fun MetadataTableRow(
     Text(
       text = value.ifBlank { "—" },
       modifier = Modifier.weight(1f),
-      fontFamily = RobotoFontFamily,
-      fontSize = 12.sp,
-      lineHeight = 16.sp,
+      style = MaterialTheme.typography.bodyMedium,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       color = if (value.isBlank()) {
@@ -618,6 +553,34 @@ private fun MetadataTableRow(
       } else {
         MaterialTheme.colorScheme.onSurface
       }
+    )
+  }
+}
+
+@Composable
+private fun InlineChipControlRow(
+  label: String,
+  labelColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+  content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelMedium,
+      color = labelColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.width(56.dp)
+    )
+    Row(
+      modifier = Modifier.weight(1f),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      content = content
     )
   }
 }
@@ -636,6 +599,7 @@ private fun CompactFilterChip(
     label = {
       Text(
         text = label,
+        style = MaterialTheme.typography.labelSmall,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis
@@ -658,7 +622,7 @@ private fun CompactTextField(
   val borderColor = when {
     isFocused -> MaterialTheme.colorScheme.primary
     isError -> MaterialTheme.colorScheme.error
-    else -> MaterialTheme.colorScheme.outlineVariant
+    else -> MaterialTheme.colorScheme.outline
   }
   val borderWidth = if (isFocused) 1.5.dp else 1.dp
 
@@ -675,8 +639,8 @@ private fun CompactTextField(
     )
     Surface(
       modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(8.dp),
-      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+      shape = RoundedCornerShape(9.dp),
+      color = MaterialTheme.colorScheme.surface,
       border = BorderStroke(borderWidth, borderColor)
     ) {
       Box(
@@ -688,9 +652,7 @@ private fun CompactTextField(
         if (value.isEmpty()) {
           Text(
             text = placeholder,
-            fontFamily = RobotoFontFamily,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -700,10 +662,7 @@ private fun CompactTextField(
           value = value,
           onValueChange = onValueChange,
           singleLine = true,
-          textStyle = TextStyle(
-            fontFamily = RobotoFontFamily,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+          textStyle = MaterialTheme.typography.bodyMedium.copy(
             color = MaterialTheme.colorScheme.onSurface
           ),
           cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -737,13 +696,13 @@ private fun ToggleSwitchRow(
         role = Role.Switch,
         onValueChange = onCheckedChange
       )
-      .padding(vertical = 3.dp),
+      .padding(vertical = 2.dp),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically
   ) {
     Text(
       text = title,
-      style = MaterialTheme.typography.bodySmall,
+      style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.onSurface,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -826,7 +785,7 @@ private fun SaveExtractionRuleDialog(
         )
 
         if (savedRules.isNotEmpty()) {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline)
           Text(
             text = "Saved Rules (${savedRules.size})",
             style = MaterialTheme.typography.labelMedium,
@@ -838,20 +797,21 @@ private fun SaveExtractionRuleDialog(
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { onApplyRule(rule) },
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
               ) {
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                   Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
                       text = rule.name,
-                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      style = MaterialTheme.typography.labelLarge,
                       color = MaterialTheme.colorScheme.onSurface,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
@@ -865,14 +825,13 @@ private fun SaveExtractionRuleDialog(
                     )
                   }
                   IconButton(
-                    onClick = { onDeleteRule(rule.id) },
-                    modifier = Modifier.size(32.dp)
+                    onClick = { onDeleteRule(rule.id) }
                   ) {
                     Icon(
                       painter = painterResource(R.drawable.ic_delete),
                       contentDescription = "Delete ${rule.name}",
                       tint = MaterialTheme.colorScheme.error,
-                      modifier = Modifier.size(16.dp)
+                      modifier = Modifier.size(18.dp)
                     )
                   }
                 }

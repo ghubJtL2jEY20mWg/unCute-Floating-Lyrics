@@ -75,8 +75,8 @@ fun SearchSection(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(7.dp)
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -98,7 +98,7 @@ fun SearchSection(
             modifier = Modifier
               .height(28.dp)
               .testTag("search_populate_current_button"),
-            shape = RoundedCornerShape(7.dp),
+            shape = RoundedCornerShape(8.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
           ) {
@@ -113,7 +113,7 @@ fun SearchSection(
         label = { Text("Artist", style = MaterialTheme.typography.labelSmall) },
         placeholder = { Text("Artist name", style = MaterialTheme.typography.bodyMedium) },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge,
+        textStyle = MaterialTheme.typography.bodyMedium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         modifier = Modifier
           .fillMaxWidth()
@@ -127,7 +127,7 @@ fun SearchSection(
         label = { Text("Title", style = MaterialTheme.typography.labelSmall) },
         placeholder = { Text(stringResource(R.string.search_track_hint), style = MaterialTheme.typography.bodyMedium) },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge,
+        textStyle = MaterialTheme.typography.bodyMedium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch(trackInput, artistInput) }),
         modifier = Modifier
@@ -141,7 +141,7 @@ fun SearchSection(
         enabled = !isSearching,
         modifier = Modifier
           .fillMaxWidth()
-          .height(38.dp)
+          .height(36.dp)
           .testTag("search_submit_button"),
         shape = RoundedCornerShape(9.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
@@ -227,13 +227,13 @@ fun SearchSection(
                 ) {
                   Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(999.dp)
+                    shape = RoundedCornerShape(6.dp)
                   ) {
                     Text(
                       text = item.provider.label,
                       style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                      modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                   }
                   Text(

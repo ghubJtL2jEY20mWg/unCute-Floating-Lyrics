@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.uncute.floatinglyrics.R
 import com.uncute.floatinglyrics.data.OverlaySettings
 import com.uncute.floatinglyrics.lyrics.DetectedNotificationSource
@@ -105,8 +104,8 @@ fun PlayerSection(
       border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
       Column(
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
       ) {
         val track = session.currentTrack
         Row(
@@ -172,26 +171,6 @@ fun PlayerSection(
                 strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.secondary
               )
-            } else if (session.lyricsResult != null) {
-              Surface(
-                color = if (session.lyricsResult.isSynced) {
-                  MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                  MaterialTheme.colorScheme.secondaryContainer
-                },
-                shape = RoundedCornerShape(6.dp)
-              ) {
-                Text(
-                  text = session.lyricsResult.provider.label,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = if (session.lyricsResult.isSynced) {
-                    MaterialTheme.colorScheme.tertiary
-                  } else {
-                    MaterialTheme.colorScheme.secondary
-                  },
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-              }
             }
           }
         }
@@ -209,7 +188,7 @@ fun PlayerSection(
 
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(0.dp)
+          verticalArrangement = Arrangement.spacedBy((-10).dp)
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -222,10 +201,7 @@ fun PlayerSection(
               } else {
                 "Clock ${formatTimeMs(displayedElapsedMs)}"
               },
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = RobotoCondensedFontFamily,
-                fontSize = 11.sp
-              ),
+              style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.primary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -234,7 +210,7 @@ fun PlayerSection(
 
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.Center
+              horizontalArrangement = Arrangement.spacedBy((-10).dp)
             ) {
               TransportIconButton(
                 iconRes = R.drawable.ic_skip_previous,
@@ -274,10 +250,7 @@ fun PlayerSection(
 
             Text(
               text = "Lyric ${formatTimeMs((displayedElapsedMs + session.globalOffsetMs).coerceAtLeast(0L))} (${formatOffsetMs(session.globalOffsetMs)})",
-              style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = RobotoCondensedFontFamily,
-                fontSize = 11.sp
-              ),
+              style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.secondary,
               textAlign = TextAlign.End,
               maxLines = 1,
@@ -376,7 +349,7 @@ fun PlayerSection(
             onClick = onOpenSearchTab,
             modifier = Modifier
               .fillMaxWidth()
-              .height(34.dp)
+              .height(36.dp)
               .testTag("empty_search_cta_button"),
             shape = RoundedCornerShape(9.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
@@ -406,9 +379,9 @@ fun PlayerSection(
             Surface(
               modifier = Modifier
                 .weight(1f)
-                .height(28.dp)
+                .height(30.dp)
                 .testTag("global_offset_badge"),
-              shape = RoundedCornerShape(7.dp),
+              shape = RoundedCornerShape(8.dp),
               color = MaterialTheme.colorScheme.secondaryContainer
             ) {
               Box(
@@ -519,8 +492,8 @@ private fun SyncOffsetTogglePill(
 ) {
   FilledTonalButton(
     onClick = onClick,
-    modifier = modifier.height(28.dp),
-    shape = RoundedCornerShape(7.dp),
+    modifier = modifier.height(30.dp),
+    shape = RoundedCornerShape(8.dp),
     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
     colors = ButtonDefaults.filledTonalButtonColors(
       containerColor = if (synced) {
@@ -570,7 +543,7 @@ private fun NotificationSourceSelectorCard(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Row(
@@ -587,10 +560,10 @@ private fun NotificationSourceSelectorCard(
           OutlinedButton(
             onClick = onRefresh,
             modifier = Modifier
-              .height(30.dp)
+              .height(28.dp)
               .testTag("refresh_notifications_button"),
             shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
           ) {
             Text(text = "Refresh", style = MaterialTheme.typography.labelSmall)
@@ -650,7 +623,7 @@ private fun NotificationSourceSelectorCard(
           ?: LyricsNotificationListener.formatPackageFallback(selectedPackage)
         Surface(
           color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(8.dp),
+          shape = RoundedCornerShape(9.dp),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -670,8 +643,8 @@ private fun NotificationSourceSelectorCard(
             )
             OutlinedButton(
               onClick = { onSelectPackage("") },
-              modifier = Modifier.height(30.dp),
-              shape = RoundedCornerShape(7.dp),
+              modifier = Modifier.height(28.dp),
+              shape = RoundedCornerShape(8.dp),
               contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
             ) {
               Text(text = "Auto", style = MaterialTheme.typography.labelSmall)
@@ -698,7 +671,7 @@ private fun NotificationChoiceRow(
       .fillMaxWidth()
       .clickable(onClick = onClick)
       .testTag(testTag),
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(9.dp),
     color = if (selected) {
       MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -750,7 +723,7 @@ private fun NotificationChoiceRow(
         } else {
           MaterialTheme.colorScheme.surface
         },
-        shape = RoundedCornerShape(5.dp)
+        shape = RoundedCornerShape(6.dp)
       ) {
         Text(
           text = badgeText,
@@ -783,9 +756,9 @@ private fun CenteredSyncedLinesCard(
   ) {
     Column(
       modifier = Modifier
-        .padding(horizontal = 10.dp, vertical = 6.dp)
+        .padding(horizontal = 12.dp, vertical = 8.dp)
         .testTag("synced_lines_card"),
-      verticalArrangement = Arrangement.spacedBy(1.dp)
+      verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -823,65 +796,70 @@ private fun CenteredSyncedLinesCard(
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-      for (offset in -halfWindow..halfWindow) {
-        val lineIdx = centerIdx + offset
-        val line = lines.getOrNull(lineIdx)
-        val isCenter = offset == 0
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+      ) {
+        for (offset in -halfWindow..halfWindow) {
+          val lineIdx = centerIdx + offset
+          val line = lines.getOrNull(lineIdx)
+          val isCenter = offset == 0
 
-        if (line == null) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(24.dp)
-          )
-        } else {
-          Surface(
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(min = 24.dp)
-              .clip(RoundedCornerShape(7.dp))
-              .clickable { onLineTapped(line.timeMs) }
-              .testTag(if (isCenter) "synced_line_center" else "synced_line_offset_$offset"),
-            shape = RoundedCornerShape(7.dp),
-            color = if (isCenter) {
-              MaterialTheme.colorScheme.primaryContainer
-            } else {
-              MaterialTheme.colorScheme.surface
-            },
-            border = if (isCenter) {
-              BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
-            } else {
-              null
-            }
-          ) {
-            Row(
+          if (line == null) {
+            Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .height(24.dp)
+            )
+          } else {
+            Surface(
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 24.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onLineTapped(line.timeMs) }
+                .testTag(if (isCenter) "synced_line_center" else "synced_line_offset_$offset"),
+              shape = RoundedCornerShape(8.dp),
+              color = if (isCenter) {
+                MaterialTheme.colorScheme.primaryContainer
+              } else {
+                MaterialTheme.colorScheme.surface
+              },
+              border = if (isCenter) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+              } else {
+                null
+              }
             ) {
-              Text(
-                text = formatTimeMs(line.timeMs),
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontFamily = RobotoCondensedFontFamily
-                ),
-                color = if (isCenter) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.onSurface
-                }
-              )
-              Text(
-                text = line.text,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                  fontFamily = RobotoCondensedFontFamily,
-                  fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                softWrap = true,
-                modifier = Modifier.weight(1f)
-              )
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Text(
+                  text = formatTimeMs(line.timeMs),
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = RobotoCondensedFontFamily
+                  ),
+                  color = if (isCenter) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurface
+                  }
+                )
+                Text(
+                  text = line.text,
+                  style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = RobotoCondensedFontFamily,
+                    fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal
+                  ),
+                  color = MaterialTheme.colorScheme.onSurface,
+                  softWrap = true,
+                  modifier = Modifier.weight(1f)
+                )
+              }
             }
           }
         }
@@ -932,7 +910,7 @@ private fun TransportIconButton(
     modifier = modifier
   ) {
     Surface(
-      modifier = Modifier.size(if (emphasized) 30.dp else 26.dp),
+      modifier = Modifier.size(if (emphasized) 26.dp else 22.dp),
       shape = CircleShape,
       color = when {
         !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -949,7 +927,7 @@ private fun TransportIconButton(
             emphasized -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.onSurface
           },
-          modifier = Modifier.size(if (emphasized) 16.dp else 15.dp)
+          modifier = Modifier.size(if (emphasized) 15.dp else 13.dp)
         )
       }
     }
