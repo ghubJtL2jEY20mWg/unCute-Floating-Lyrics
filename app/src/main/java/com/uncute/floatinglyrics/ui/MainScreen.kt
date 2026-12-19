@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -81,6 +82,8 @@ import com.uncute.floatinglyrics.overlay.DisplayMetricsHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
@@ -164,7 +167,16 @@ fun MainScreen(viewModel: MainViewModel) {
 
   LaunchedEffect(snackbarMessage) {
     val msg = snackbarMessage ?: return@LaunchedEffect
-    snackbarHostState.showSnackbar(msg)
+    snackbarHostState.currentSnackbarData?.dismiss()
+    val dismissJob = launch {
+      delay(1_000L)
+      snackbarHostState.currentSnackbarData?.dismiss()
+    }
+    snackbarHostState.showSnackbar(
+      message = msg,
+      duration = SnackbarDuration.Indefinite
+    )
+    dismissJob.cancel()
     viewModel.clearSnackbar()
   }
 

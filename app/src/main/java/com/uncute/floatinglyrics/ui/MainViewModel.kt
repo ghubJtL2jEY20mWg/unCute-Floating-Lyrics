@@ -145,7 +145,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val nextEnabled = current.enabledProviders.toMutableSet()
     if (provider.key in nextEnabled) {
       if (nextEnabled.size <= 1) {
-        _snackbarMessage.value = "Keep at least one lyrics source enabled"
         return@launch
       }
       nextEnabled.remove(provider.key)
