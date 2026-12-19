@@ -21,6 +21,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.uncute.floatinglyrics.R
 import com.uncute.floatinglyrics.data.OverlaySettings
 import com.uncute.floatinglyrics.lyrics.DetectedNotificationSource
@@ -82,6 +85,8 @@ fun PlayerSection(
   onGlobalOffsetChanged: (Long) -> Unit,
   onNudgeGlobalOffset: (Long) -> Unit,
   onSyncGlobalOffsetWithLinesChanged: (Boolean) -> Unit,
+  onSyncedLinesHalfWindowChanged: (Int) -> Unit,
+  onShowArtistTitleFirstLineInSyncedLinesChanged: (Boolean) -> Unit,
   onSyncedLineTapped: (Long) -> Unit,
   onToggleProvider: (LyricsProvider) -> Unit,
   onMoveProvider: (LyricsProvider, Int) -> Unit,
@@ -366,46 +371,21 @@ fun PlayerSection(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-        // Global Offset readout + Sync with Synced Lines toggle + slider
+        // Global Offset readout above left side of bar + slider
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(2.dp)
+          verticalArrangement = Arrangement.spacedBy((-4).dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Surface(
-              modifier = Modifier
-                .weight(1f)
-                .height(30.dp)
-                .testTag("global_offset_badge"),
-              shape = RoundedCornerShape(8.dp),
-              color = MaterialTheme.colorScheme.secondaryContainer
-            ) {
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
-              ) {
-                Text(
-                  text = "Global: ${formatOffsetMs(session.globalOffsetMs)}",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.secondary,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-            }
-
-            SyncOffsetTogglePill(
-              synced = settings.syncGlobalOffsetWithLines,
-              onClick = { onSyncGlobalOffsetWithLinesChanged(!settings.syncGlobalOffsetWithLines) },
-              modifier = Modifier
-                .weight(1f)
-                .testTag("sync_global_offset_toggle")
-            )
-          }
+          Text(
+            text = "Global: ${formatOffsetMs(session.globalOffsetMs)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+              .padding(top = 2.dp)
+              .testTag("global_offset_badge")
+          )
 
           Slider(
             value = session.globalOffsetMs.toFloat(),
@@ -443,12 +423,30 @@ fun PlayerSection(
     val lyricsResult = session.lyricsResult
     val lines = lyricsResult?.lines.orEmpty()
     if (lines.isNotEmpty()) {
+      val artistTitleHeader = run {
+        val artist = session.currentTrack?.artist?.trim().orEmpty()
+          .ifBlank { lyricsResult?.artistName?.trim().orEmpty() }
+        val title = session.currentTrack?.title?.trim().orEmpty()
+          .ifBlank { lyricsResult?.trackName?.trim().orEmpty() }
+        when {
+          title.isNotBlank() && artist.isNotBlank() -> "$title - $artist"
+          title.isNotBlank() -> title
+          else -> artist
+        }
+      }
       CenteredSyncedLinesCard(
         lines = lines,
         sourceName = lyricsResult?.provider?.label,
         isSynced = lyricsResult?.isSynced == true,
         activeIndex = session.activeLineIndex,
+        halfWindow = settings.syncedLinesHalfWindow,
+        titleSizeSp = settings.titleSizeSp,
         syncGlobalOffsetWithLines = settings.syncGlobalOffsetWithLines,
+        artistTitleHeader = artistTitleHeader,
+        showArtistTitleFirstLine = settings.showArtistTitleFirstLineInSyncedLines,
+        onHalfWindowChanged = onSyncedLinesHalfWindowChanged,
+        onShowArtistTitleFirstLineChanged = onShowArtistTitleFirstLineInSyncedLinesChanged,
+        onSyncGlobalOffsetWithLinesChanged = onSyncGlobalOffsetWithLinesChanged,
         onLineTapped = onSyncedLineTapped
       )
     }
@@ -480,49 +478,6 @@ fun PlayerSection(
       enabledKeys = settings.enabledProviders,
       onToggleProvider = onToggleProvider,
       onMoveProvider = onMoveProvider
-    )
-  }
-}
-
-@Composable
-private fun SyncOffsetTogglePill(
-  synced: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  FilledTonalButton(
-    onClick = onClick,
-    modifier = modifier.height(30.dp),
-    shape = RoundedCornerShape(8.dp),
-    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-    colors = ButtonDefaults.filledTonalButtonColors(
-      containerColor = if (synced) {
-        MaterialTheme.colorScheme.primaryContainer
-      } else {
-        MaterialTheme.colorScheme.surfaceVariant
-      },
-      contentColor = if (synced) {
-        MaterialTheme.colorScheme.primary
-      } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-      }
-    )
-  ) {
-    if (synced) {
-      Icon(
-        painter = painterResource(R.drawable.ic_check),
-        contentDescription = "Global offset synced with lines",
-        modifier = Modifier.size(13.dp)
-      )
-      Spacer(modifier = Modifier.width(4.dp))
-    }
-    Text(
-      text = if (synced) "Sync Lines: ON" else "Sync Lines: OFF",
-      style = MaterialTheme.typography.labelMedium.copy(
-        fontWeight = if (synced) FontWeight.Bold else FontWeight.Medium
-      ),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis
     )
   }
 }
@@ -742,11 +697,24 @@ private fun CenteredSyncedLinesCard(
   sourceName: String?,
   isSynced: Boolean,
   activeIndex: Int,
+  halfWindow: Int,
+  titleSizeSp: Float,
   syncGlobalOffsetWithLines: Boolean,
+  artistTitleHeader: String,
+  showArtistTitleFirstLine: Boolean,
+  onHalfWindowChanged: (Int) -> Unit,
+  onShowArtistTitleFirstLineChanged: (Boolean) -> Unit,
+  onSyncGlobalOffsetWithLinesChanged: (Boolean) -> Unit,
   onLineTapped: (Long) -> Unit
 ) {
-  val halfWindow = 4
+  val safeHalfWindow = halfWindow.coerceIn(
+    OverlaySettings.MIN_SYNCED_HALF_WINDOW,
+    OverlaySettings.MAX_SYNCED_HALF_WINDOW
+  )
+  val safeTextSizeSp = titleSizeSp.coerceIn(OverlaySettings.MIN_FONT_SP, OverlaySettings.MAX_FONT_SP)
+  val rowMinHeightDp = (safeTextSizeSp * 1.45f).dp.coerceAtLeast(22.dp)
   val centerIdx = activeIndex.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+  var windowMenuExpanded by remember { mutableStateOf(false) }
 
   Card(
     modifier = Modifier.fillMaxWidth(),
@@ -762,7 +730,7 @@ private fun CenteredSyncedLinesCard(
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         val statusColor = if (isSynced) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
@@ -780,19 +748,139 @@ private fun CenteredSyncedLinesCard(
           color = MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .weight(1f)
-            .padding(end = 8.dp)
+          modifier = Modifier.weight(1f)
         )
-        Text(
-          text = if (syncGlobalOffsetWithLines) "Tap line → Global Offset" else "Tap line → Seek only",
-          style = MaterialTheme.typography.labelSmall,
-          color = if (syncGlobalOffsetWithLines) {
-            MaterialTheme.colorScheme.primary
-          } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+
+        Box {
+          OutlinedButton(
+            onClick = { windowMenuExpanded = true },
+            modifier = Modifier
+              .height(24.dp)
+              .testTag("synced_lines_window_dropdown"),
+            shape = RoundedCornerShape(7.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+          ) {
+            Text(
+              text = "±$safeHalfWindow",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+              painter = painterResource(R.drawable.ic_arrow_down),
+              contentDescription = "Lines before and after current line",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(13.dp)
+            )
           }
-        )
+
+          DropdownMenu(
+            expanded = windowMenuExpanded,
+            onDismissRequest = { windowMenuExpanded = false }
+          ) {
+            for (count in OverlaySettings.MIN_SYNCED_HALF_WINDOW..OverlaySettings.MAX_SYNCED_HALF_WINDOW) {
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    text = "±$count ${if (count == 1) "line" else "lines"}",
+                    style = MaterialTheme.typography.labelMedium
+                  )
+                },
+                trailingIcon = if (count == safeHalfWindow) {
+                  {
+                    Icon(
+                      painter = painterResource(R.drawable.ic_check),
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(14.dp)
+                    )
+                  }
+                } else {
+                  null
+                },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                onClick = {
+                  windowMenuExpanded = false
+                  onHalfWindowChanged(count)
+                },
+                modifier = Modifier
+                  .height(30.dp)
+                  .testTag("synced_lines_window_option_$count")
+              )
+            }
+          }
+        }
+
+        FilledTonalButton(
+          onClick = { onShowArtistTitleFirstLineChanged(!showArtistTitleFirstLine) },
+          modifier = Modifier
+            .height(24.dp)
+            .testTag("show_artist_title_toggle"),
+          shape = RoundedCornerShape(7.dp),
+          contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+          border = if (showArtistTitleFirstLine) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f))
+          } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+          },
+          colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (showArtistTitleFirstLine) {
+              MaterialTheme.colorScheme.secondaryContainer
+            } else {
+              MaterialTheme.colorScheme.surfaceVariant
+            },
+            contentColor = if (showArtistTitleFirstLine) {
+              MaterialTheme.colorScheme.secondary
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            }
+          )
+        ) {
+          Text(
+            text = "Title - Artist",
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontWeight = if (showArtistTitleFirstLine) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+
+        FilledTonalButton(
+          onClick = { onSyncGlobalOffsetWithLinesChanged(!syncGlobalOffsetWithLines) },
+          modifier = Modifier
+            .height(24.dp)
+            .testTag("sync_global_offset_toggle"),
+          shape = RoundedCornerShape(7.dp),
+          contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+          border = if (syncGlobalOffsetWithLines) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f))
+          } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+          },
+          colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (syncGlobalOffsetWithLines) {
+              MaterialTheme.colorScheme.secondaryContainer
+            } else {
+              MaterialTheme.colorScheme.surfaceVariant
+            },
+            contentColor = if (syncGlobalOffsetWithLines) {
+              MaterialTheme.colorScheme.secondary
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            }
+          )
+        ) {
+          Text(
+            text = "Sync Global Offset",
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontWeight = if (syncGlobalOffsetWithLines) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            maxLines = 1,
+            softWrap = false
+          )
+        }
       }
       HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
@@ -800,7 +888,31 @@ private fun CenteredSyncedLinesCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(1.dp)
       ) {
-        for (offset in -halfWindow..halfWindow) {
+        if (showArtistTitleFirstLine && artistTitleHeader.isNotBlank()) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = rowMinHeightDp)
+              .padding(horizontal = 8.dp, vertical = 2.dp)
+              .testTag("synced_line_artist_title_header"),
+            contentAlignment = Alignment.CenterStart
+          ) {
+            Text(
+              text = artistTitleHeader,
+              style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = RobotoCondensedFontFamily,
+                fontSize = safeTextSizeSp.sp,
+                lineHeight = (safeTextSizeSp * 1.25f).sp,
+                fontWeight = FontWeight.SemiBold
+              ),
+              color = MaterialTheme.colorScheme.secondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+
+        for (offset in -safeHalfWindow..safeHalfWindow) {
           val lineIdx = centerIdx + offset
           val line = lines.getOrNull(lineIdx)
           val isCenter = offset == 0
@@ -809,13 +921,13 @@ private fun CenteredSyncedLinesCard(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(rowMinHeightDp)
             )
           } else {
             Surface(
               modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 24.dp)
+                .heightIn(min = rowMinHeightDp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onLineTapped(line.timeMs) }
                 .testTag(if (isCenter) "synced_line_center" else "synced_line_offset_$offset"),
@@ -853,6 +965,8 @@ private fun CenteredSyncedLinesCard(
                   text = line.text,
                   style = MaterialTheme.typography.bodyLarge.copy(
                     fontFamily = RobotoCondensedFontFamily,
+                    fontSize = safeTextSizeSp.sp,
+                    lineHeight = (safeTextSizeSp * 1.25f).sp,
                     fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal
                   ),
                   color = MaterialTheme.colorScheme.onSurface,

@@ -39,6 +39,8 @@ data class OverlaySettings(
   val selectedNotificationPackage: String = "",  // "" = Currently Playing (Auto)
   val timelineOffsetMs: Long = 0L,               // -20000..+20000
   val syncGlobalOffsetWithLines: Boolean = true,
+  val syncedLinesHalfWindow: Int = 4,            // 1..6 lines before & after active line
+  val showArtistTitleFirstLineInSyncedLines: Boolean = false,
   val extraction: ExtractionConfig = ExtractionConfig(),
   val savedRules: List<SavedExtractionRule> = emptyList()
 ) {
@@ -69,6 +71,7 @@ data class OverlaySettings(
       providerOrder = normalizedOrder,
       enabledProviders = validEnabled,
       timelineOffsetMs = timelineOffsetMs.coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS),
+      syncedLinesHalfWindow = syncedLinesHalfWindow.coerceIn(MIN_SYNCED_HALF_WINDOW, MAX_SYNCED_HALF_WINDOW),
       isFullWidth = resolvedWidth >= safeMaxWidth
     )
   }
@@ -97,6 +100,8 @@ data class OverlaySettings(
       put("selectedNotificationPackage", selectedNotificationPackage)
       put("timelineOffsetMs", timelineOffsetMs)
       put("syncGlobalOffsetWithLines", syncGlobalOffsetWithLines)
+      put("syncedLinesHalfWindow", syncedLinesHalfWindow)
+      put("showArtistTitleFirstLineInSyncedLines", showArtistTitleFirstLineInSyncedLines)
       put("extraction", extraction.toJsonObject())
       put("savedRules", JSONArray().apply {
         savedRules.forEach { put(it.toJsonObject()) }
@@ -121,6 +126,8 @@ data class OverlaySettings(
     const val MAX_LINES = 20
     const val MIN_OFFSET_MS = -20_000L
     const val MAX_OFFSET_MS = 20_000L
+    const val MIN_SYNCED_HALF_WINDOW = 1
+    const val MAX_SYNCED_HALF_WINDOW = 6
 
     fun fromJsonString(raw: String, maxWidthDp: Int): Result<OverlaySettings> = runCatching {
       val json = JSONObject(raw)
@@ -173,6 +180,11 @@ data class OverlaySettings(
         selectedNotificationPackage = json.optString("selectedNotificationPackage", defaults.selectedNotificationPackage),
         timelineOffsetMs = json.optLong("timelineOffsetMs", defaults.timelineOffsetMs),
         syncGlobalOffsetWithLines = json.optBoolean("syncGlobalOffsetWithLines", defaults.syncGlobalOffsetWithLines),
+        syncedLinesHalfWindow = json.optInt("syncedLinesHalfWindow", defaults.syncedLinesHalfWindow),
+        showArtistTitleFirstLineInSyncedLines = json.optBoolean(
+          "showArtistTitleFirstLineInSyncedLines",
+          defaults.showArtistTitleFirstLineInSyncedLines
+        ),
         extraction = extraction,
         savedRules = savedRules
       ).clamped(maxWidthDp)

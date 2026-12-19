@@ -48,6 +48,8 @@ class SettingsRepository(private val context: Context) {
     val SELECTED_NOTIFICATION_PKG = stringPreferencesKey("selected_notification_pkg")
     val TIMELINE_OFFSET_MS = longPreferencesKey("timeline_offset_ms")
     val SYNC_GLOBAL_OFFSET_WITH_LINES = booleanPreferencesKey("sync_global_offset_with_lines")
+    val SYNCED_LINES_HALF_WINDOW = intPreferencesKey("synced_lines_half_window")
+    val SHOW_ARTIST_TITLE_IN_SYNCED_LINES = booleanPreferencesKey("show_artist_title_in_synced_lines")
 
     val EXT_MODE = stringPreferencesKey("ext_mode")
     val EXT_SOURCE_FIELD = stringPreferencesKey("ext_source_field")
@@ -132,6 +134,10 @@ class SettingsRepository(private val context: Context) {
       timelineOffsetMs = (prefs[Keys.TIMELINE_OFFSET_MS] ?: defaults.timelineOffsetMs)
         .coerceIn(OverlaySettings.MIN_OFFSET_MS, OverlaySettings.MAX_OFFSET_MS),
       syncGlobalOffsetWithLines = prefs[Keys.SYNC_GLOBAL_OFFSET_WITH_LINES] ?: defaults.syncGlobalOffsetWithLines,
+      syncedLinesHalfWindow = (prefs[Keys.SYNCED_LINES_HALF_WINDOW] ?: defaults.syncedLinesHalfWindow)
+        .coerceIn(OverlaySettings.MIN_SYNCED_HALF_WINDOW, OverlaySettings.MAX_SYNCED_HALF_WINDOW),
+      showArtistTitleFirstLineInSyncedLines = prefs[Keys.SHOW_ARTIST_TITLE_IN_SYNCED_LINES]
+        ?: defaults.showArtistTitleFirstLineInSyncedLines,
       extraction = extraction,
       savedRules = savedRules
     )
@@ -251,6 +257,21 @@ class SettingsRepository(private val context: Context) {
     }
   }
 
+  suspend fun updateSyncedLinesHalfWindow(count: Int) {
+    context.overlaySettingsDataStore.edit {
+      it[Keys.SYNCED_LINES_HALF_WINDOW] = count.coerceIn(
+        OverlaySettings.MIN_SYNCED_HALF_WINDOW,
+        OverlaySettings.MAX_SYNCED_HALF_WINDOW
+      )
+    }
+  }
+
+  suspend fun updateShowArtistTitleFirstLineInSyncedLines(enabled: Boolean) {
+    context.overlaySettingsDataStore.edit {
+      it[Keys.SHOW_ARTIST_TITLE_IN_SYNCED_LINES] = enabled
+    }
+  }
+
   suspend fun updateExtractionConfig(config: ExtractionConfig) {
     context.overlaySettingsDataStore.edit {
       it[Keys.EXT_MODE] = config.mode.key
@@ -297,6 +318,8 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.SELECTED_NOTIFICATION_PKG] = settings.selectedNotificationPackage
       prefs[Keys.TIMELINE_OFFSET_MS] = settings.timelineOffsetMs
       prefs[Keys.SYNC_GLOBAL_OFFSET_WITH_LINES] = settings.syncGlobalOffsetWithLines
+      prefs[Keys.SYNCED_LINES_HALF_WINDOW] = settings.syncedLinesHalfWindow
+      prefs[Keys.SHOW_ARTIST_TITLE_IN_SYNCED_LINES] = settings.showArtistTitleFirstLineInSyncedLines
       prefs[Keys.EXT_MODE] = settings.extraction.mode.key
       prefs[Keys.EXT_SOURCE_FIELD] = settings.extraction.sourceField.key
       prefs[Keys.EXT_SPLIT_METHOD] = settings.extraction.splitMethod.key

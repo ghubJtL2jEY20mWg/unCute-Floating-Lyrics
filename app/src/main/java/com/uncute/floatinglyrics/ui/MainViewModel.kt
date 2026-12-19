@@ -223,6 +223,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repository.updateSyncGlobalOffsetWithLines(enabled)
   }
 
+  fun updateSyncedLinesHalfWindow(count: Int) = viewModelScope.launch {
+    repository.updateSyncedLinesHalfWindow(count)
+  }
+
+  fun updateShowArtistTitleFirstLineInSyncedLines(enabled: Boolean) = viewModelScope.launch {
+    repository.updateShowArtistTitleFirstLineInSyncedLines(enabled)
+  }
+
   fun onSyncedLineTapped(lineTimeMs: Long) {
     val currentSettings = settings.value
     if (currentSettings.syncGlobalOffsetWithLines) {

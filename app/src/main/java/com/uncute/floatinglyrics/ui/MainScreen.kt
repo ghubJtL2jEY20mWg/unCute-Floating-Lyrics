@@ -23,13 +23,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,15 +41,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,10 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -185,26 +192,11 @@ fun MainScreen(viewModel: MainViewModel) {
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       bottomBar = {
         if (!useNavRail) {
-          NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            windowInsets = WindowInsets.navigationBars
-          ) {
-            tabItems.forEachIndexed { idx, (label, iconRes, tag) ->
-              NavigationBarItem(
-                selected = selectedTab == idx,
-                onClick = { selectedTab = idx },
-                modifier = Modifier.testTag(tag),
-                icon = {
-                  Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = label,
-                    modifier = Modifier.size(20.dp)
-                  )
-                },
-                label = { Text(text = label, style = MaterialTheme.typography.labelMedium) }
-              )
-            }
-          }
+          CompactBottomNavBar(
+            items = tabItems,
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it }
+          )
         }
       }
     ) { innerPadding ->
@@ -331,6 +323,8 @@ fun MainScreen(viewModel: MainViewModel) {
                 onGlobalOffsetChanged = viewModel::updateGlobalOffset,
                 onNudgeGlobalOffset = viewModel::nudgeGlobalOffset,
                 onSyncGlobalOffsetWithLinesChanged = viewModel::updateSyncGlobalOffsetWithLines,
+                onSyncedLinesHalfWindowChanged = viewModel::updateSyncedLinesHalfWindow,
+                onShowArtistTitleFirstLineInSyncedLinesChanged = viewModel::updateShowArtistTitleFirstLineInSyncedLines,
                 onSyncedLineTapped = viewModel::onSyncedLineTapped,
                 onToggleProvider = viewModel::toggleProvider,
                 onMoveProvider = viewModel::moveProvider,
@@ -374,6 +368,89 @@ fun MainScreen(viewModel: MainViewModel) {
                   selectedTab = 0
                 }
               )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CompactBottomNavBar(
+  items: List<Triple<String, Int, String>>,
+  selectedIndex: Int,
+  onSelect: (Int) -> Unit
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surface,
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .windowInsetsPadding(WindowInsets.navigationBars)
+          .padding(horizontal = 8.dp)
+          .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        items.forEachIndexed { idx, (label, iconRes, tag) ->
+          val selected = selectedIndex == idx
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(9.dp))
+              .selectable(
+                selected = selected,
+                onClick = { onSelect(idx) },
+                role = Role.Tab
+              )
+              .testTag(tag),
+            contentAlignment = Alignment.Center
+          ) {
+            Surface(
+              shape = RoundedCornerShape(9.dp),
+              color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Icon(
+                  painter = painterResource(iconRes),
+                  contentDescription = null,
+                  tint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
+                  modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                  text = label,
+                  style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                  ),
+                  color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
             }
           }
         }
